@@ -111,6 +111,14 @@ try {
 }
 ~~~
 
+De Vulkan-levensduurtest maakt in één proces drie keer een venster, inputcontext en renderer aan. Hij controleert de afsluitvolgorde na resizes, VSync-wissels en arenakopieën, met detail- en LOD-jobs die bij het sluiten nog uitstaan.
+
+~~~powershell
+dotnet run -c Release -- --vulkan-lifetime-smoke
+~~~
+
+De bevestigde GLFW-afsluitfout is verholpen door het venster in leven te houden totdat invoer en Vulkan-resources zijn opgeruimd. De precieze oorzaak van de oorspronkelijke incidentele Windows-exitcode `0xC0000374` blijft open. Het diagnoseverslag bevat de testresultaten en instellingen voor geïsoleerde Vulkan-validatie. [Vulkan-afsluitdiagnostiek](docs/vulkan-shutdown-diagnostics.md)
+
 De streamingsmoketest controleert negatieve chunkgrenzen, een edit terwijl een oudere mesh in behandeling is, het lossen van chunks en het herstellen van edits bij terugkeer.
 
 ~~~powershell

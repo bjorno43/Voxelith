@@ -6,11 +6,13 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Detailopslag en greedy meshing per 16³-sectie. Hills, Flat en Alpine behouden hun generator, verticale detailbereik en v1-saveformaat. |
-| Verificatie | `--section-smoke` vergelijkt voxeldata en vlakdekking met de dichte referentie en test verouderde meshresultaten. `--save-smoke` controleert v1-edits over verticale sectiegrenzen. `--alpine-smoke` test de complexe generator en LOD. |
+| Laatste mijlpaal | Detailopslag en greedy meshing per 16³-sectie. Hills, Flat en Alpine behouden hun generator, verticale detailbereik en v1-saveformaat. De GLFW-afsluitreparatie is daarna afzonderlijk geverifieerd. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md) |
+| Verificatie | `--vulkan-lifetime-smoke`, `--smoke` en `--stream-smoke` slaagden met de Khronos-laag actief en zonder validatiefouten of -waarschuwingen. Ook `--section-smoke`, `--save-smoke`, `--planner-smoke` en `--alpine-smoke` slaagden. |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Incrementele detail- en LOD-planning, begrensde worker- en uploadwachtrijen, een instelbaar detailvenster en grove tegels tot ruim 2 km. Saves bewaren generator-ID, versie, dimensies en gewijzigde voxels. |
 | Huidige grenzen | Detailopslag ondersteunt expliciete Y-grenzen. De demo streamt en publiceert nog het volledige bereik per XZ-kolom. V1-saves en de huidige quadtree gebruiken het verticale bereik van de legacy-generator. |
-| Eerstvolgende taak | Fase 3. Verticaal streamen met een begrensd venster, een afzonderlijke testgenerator en expliciet gedrag voor onbekende secties. |
+| Eerstvolgende taak | Fase 3. Verticaal streamen met een begrensd venster, een afzonderlijke testgenerator en expliciet gedrag voor onbekende secties. Deze fase is nog niet gestart. |
+
+De reparatie houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen.
 
 Starten en de smoketest uitvoeren staat in de [README](README.md). Zie voor het huidige terrein, de meshing en de renderer respectievelijk [Terrain.cs](World/Terrain.cs), [Mesher.cs](World/Mesher.cs) en [Graphics](Graphics/).
 

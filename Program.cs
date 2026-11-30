@@ -7,6 +7,8 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--vulkan-lifetime-smoke"])
+    return VulkanLifetimeSmoke.Run();
 if (args is ["--section-smoke"])
     return SectionSmoke.Run();
 if (args is ["--alpine-smoke"])
@@ -91,7 +93,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine]] [--detail-radius <chunks>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify] [--detail-radius <chunks>]");
-    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --planner-smoke | --stream-smoke | --save-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
+    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
 }
@@ -162,7 +164,7 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
     stage);
-window.Run();
+VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;
 return !interactive && !demo.AutomationFinished ? 1 : 0;

@@ -1,0 +1,477 @@
+VOXELITH — PROJECTOVERDRACHT
+30 november 2026
+
+Bron: de leesbare geschiedenis van de Codex-chat “Verken Voxelith-engine
+haalbaarheid” (01a22890-0090-77e2-94a6-d4b3489fd6eb), de werkmap en de
+bestaande benchmark- en testverslagen. Dit is een samenvatting voor een
+volgende sessie. De vermelde resultaten zijn afkomstig uit eerdere runs.
+
+WAAR WE WAREN
+
+Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
+voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de
+referentiekaart. Het uiteindelijke spelconcept ligt open. Crafting, inventory,
+survival en multiplayer liggen buiten de huidige enginefase. Houd modding in
+gedachten via uitbreidbare contracten. Een publieke modding-API komt later.
+C# is bewust gekozen vanwege onderhoudbaarheid en bekendheid. Overweeg C++
+alleen voor een gemeten knelpunt en neem de interopkosten mee.
+
+De engine en technische demo zitten in hetzelfde project. World/ beheert
+voxeldata, edits, revisies, streaming, meshing, LOD en opslag. Demo/ levert
+camera, invoer, instellingen en de ingebouwde generatoren en materialen.
+Graphics/ en Shaders/ verzorgen Vulkan, culling en rendering. De werelddata
+is leidend. Meshes en LOD zijn afgeleid. Workers leveren snapshots op en
+publicatie accepteert alleen actuele revisies. GPU-buffers blijven geldig
+tot ingediend werk ze niet meer gebruikt.
+
+De demo heeft bewerkbaar terrein, asynchrone generatie en greedy remeshing,
+incrementele detail- en LOD-planners, begrensde wachtrijen, v1-saves en een
+profiler. Hills en Flat behouden hun 48 voxels hoogte. Alpine gebruikt 64
+en laat bergen, valleien, kliffen, overhangen, grotten en voxelbomen zien.
+Saves bewaren de seed, het generatorcontract en sparse edits, inclusief
+expliciete lucht. Oudere saves blijven bruikbaar. Materialen hebben stabiele
+byte-ID’s, met 0 voor lucht en maximaal 255 registreerbare materialen.
+
+Kubische LOD is een expliciete ontwerpkeuze. De zijde verdubbelt op alle
+drie assen, tot 64 voxels op LOD 6. De XZ-quadtree blijft de horizontale
+structuur. Bezetting bepaalt de grove vorm, blootgestelde bronvoxels stemmen
+per vlak over het materiaal. Hysteresis beperkt het wisselen van detail.
+De tint komt uit de fragmentshader, zodat greedy quads groot kunnen blijven.
+Oudere hoogteveldmetingen vormen hun eigen referentie. GPU-frustumculling
+met indirecte draws is beschikbaar. CPU-culling bleef standaard na de
+eerste LOD-proef. Op de grote 103 × 103-route gaf GPU-culling later een
+duidelijke winst in command recording. Vergelijk altijd dezelfde route,
+cullingmodus, presentatiemodus, cap en resolutie.
+
+GIT EN SECTIEMIGRATIE
+
+Branch codex/vertical-sections. Fase 2 eindigde op 623677d. De afzonderlijke
+afsluitreparatie volgt daarop als checkpoint "Fix Vulkan window shutdown order".
+
+  602f887  Dichte basislijn vóór de migratie.
+  e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
+           Y-grenzen, negatieve Y, zes buurvlakken voor greedy meshing.
+           Opslagtoestanden zijn onbekend, bekend leeg, homogeen gevuld en
+           gemengd. Alleen gemengd gebruikt een dichte byte-array.
+  623677d  Fase 2. Vergelijking met de dichte voxel- en vlakreferentie voor
+           Hills, Flat en Alpine. Verouderde meshes na eigen of naburige
+           edits worden verworpen. V1-offsets en expliciete luchtbewerkingen
+           blijven verliesloos over verticale grenzen.
+
+De demo laadt en publiceert nog het volledige verticale detailbereik per
+XZ-kolom. De gebruiker heeft fase 1 en 2 beoordeeld en wilde de architectuur
+daarna verder uitbouwen. De test met 103 × 103 Hills liet een daling van
+124,32 naar 65,45 MiB aan residente voxelpayload zien. Vlucht-p99 bleef rond
+10 ms en de piek in meshpayload rond 269 MiB. De hoofdthreadallocaties
+stegen van 5.899 naar 8.432 bytes per vluchtframe. Bij een herhaalde Alpine-
+meting op 37 × 37 ging vlucht-p99 van 4,62 naar 4,71 ms. Gebruik de volledige
+meetstaat voor meetcondities, editlatency en beperkingen van de cijfers.
+
+AFGEROND AFSLUITWERK
+
+De bevestigde GLFW-afsluitfout is verholpen. Program.cs en
+Graphics/VulkanWindow.cs houden het venster in leven totdat de invoer,
+workers en Vulkan-resources via TerrainDemo zijn opgeruimd. De regressietest
+in Tests/VulkanLifetimeSmoke.cs controleert ook welk
+presentatiepad actief is bij het wisselen van VSync.
+
+Release bouwde met nul waarschuwingen en fouten. --vulkan-lifetime-smoke
+(drie cycli), --smoke en --stream-smoke slaagden met de Khronos-laag
+1.4.369 actief en impliciete lagen uit, zonder validatiefouten of
+waarschuwingen. Ook --section-smoke, --save-smoke, --planner-smoke en
+--alpine-smoke slaagden. Zie docs/vulkan-shutdown-diagnostics.md
+voor de testinstellingen en opgeslagen logs.
+
+De oorspronkelijke incidentele Windows-exitcode 0xC0000374 werd eerder
+op ongewijzigde fase 2 gereproduceerd. In die eerdere reeks sloten alle
+drie processen met de reparatie normaal af. De precieze oorzaak van die
+Windows-exitcode blijft onbewezen. Het diagnoseverslag houdt die conclusie
+apart van de bevestigde en verholpen GLFW-afsluitfout.
+
+VOLGENDE GEPLANDE ENGINEFASES
+
+Fase 3 is nog niet gestart. Het plan is onafhankelijke verticale streaming
+binnen de bestaande XZ-quadtree.
+Gebruik een begrensd verticaal venster met hysteresis en werkbudgetten. Maak
+de betekenis van een onbekende sectie expliciet bij queries en meshing.
+Voeg een deterministische testwereld toe met hoge bergen, diepe grotten,
+negatieve Y en zwevende volumes. Meet voxelpayload, sectiemetadata en
+meshgeheugen afzonderlijk. Leg een eventuele v2-savemigratie vast voordat
+werelden buiten de v1-grenzen worden opgeslagen.
+
+Fase 4 voegt verticale volumes en driedimensionale dekkingspublicatie toe
+aan de quadtree. Houd oudergeometrie zichtbaar tot de vervangende dekking
+gereed is. Test resolutieovergangen aan alle zes zijden en behoud de
+oppervlaktebewuste materiaalkeuze. Houd beide fasen apart met ieder een
+Git-checkpoint, verificatie en benchmarks. Bewaar Hills en Alpine als
+referenties. Error-based LOD, lokale sectiepaletten en bredere globale
+materiaal-ID’s staan op de roadmap als aparte latere wijzigingen.
+
+WAAR WAT STAAT
+
+  README.md                                            Starten, wat werkt,
+                                                       bediening en tests.
+  ROADMAP.md                                           Ontwerp en fasering.
+  docs/benchmarks/2026-11-30-vertical-sections/README.md Sectievergelijking.
+  docs/benchmarks/                                     Oudere referenties.
+  artifacts/benchmarks/                                Ruwe traces en logs.
+  docs/vulkan-shutdown-diagnostics.md                   Afsluitreparatie en
+                                                       verificatie.
+
+De eerdere interactieve metingen gebruikten F3 voor de profiler, F4 voor een
+opname en F6/F7 voor de detailradius. Startopdrachten en instellingen staan
+in de README. Voor secties en savecompatibiliteit zijn --section-smoke en
+--save-smoke beschikbaar. --planner-smoke en --stream-smoke controleren
+planning en streaming. --alpine-smoke dekt de volumetrische generatortest.
+
+===============================================================================
+AANVULLING — HISTORISCHE ONTWERPCONTEXT EN ONTWIKKELAFSPRAKEN
+===============================================================================
+Bron: CodexVoxelithContext.txt, tekstexport van de oorspronkelijke ontwikkelchat
+(1127 logische regels), vanaf het eerste engineconcept tot en met het verslag
+van sectiemigratie fase 1 en 2. De export eindigt vóór de daaropvolgende
+onderzoeksopdracht. Regelverwijzingen hieronder slaan op deze export.
+
+De projectstatus en het latere werk in de oorspronkelijke overdracht hierboven
+zijn behouden zoals Codex ze vastlegde; deze aanvulling voert geen nieuwe
+broncode-inspectie of tests uit. Historische metingen hieronder zijn geen
+nieuwe prestatiedoelen en oude implementatielimieten zijn geen actuele limieten.
+Controleer bij hervatting altijd de werkmap, Git-status, roadmap en testlogs.
+
+A. ONTWIKKELFILOSOFIE EN AFSPRAKEN
+
+- Voxelith is een generieke, herbruikbare voxel-engine, niet een poging om
+  Minecraft na te bouwen of te overtreffen. Het uiteindelijke spelconcept
+  ligt open. De demo test concrete enginecapaciteiten. Crafting, inventory,
+  survival, vijanden en multiplayer zijn voorlopig buiten scope.
+- C# is bewust gekozen omdat de gebruiker het beter begrijpt en zelf code
+  wil kunnen beoordelen. Shaders doen GPU-werk. Overweeg C++ uitsluitend
+  voor een gemeten, na reguliere optimalisatie resterend CPU-knelpunt;
+  benchmark dezelfde invoer inclusief interopkosten en onderhoudsafweging.
+  Assembly was een grap, geen technologiekeuze.
+- Modding-first betekent nu uitbreidbare interne contracten, deterministische
+  verwisselbare generatoren en stabiele materialen. Bouw de publieke plugin-API
+  later aan de hand van concrete uitbreidingen. Vermijd voortijdige abstracties.
+- Werelddata is de bron van waarheid, meshes en LOD zijn afgeleide data.
+  Edits moeten behouden blijven na streaming, remeshing, LOD-wissels en saves.
+- Eerst meten, dan gericht optimaliseren. Behoud eerdere benchmarkroutes en
+  referenties. Implementeer en benchmark onafhankelijke optimalisaties apart.
+  Onderzoek fundamentele architectuurwijzigingen eerst en bespreek het ontwerp
+  voordat de implementatie begint. Leg mijlpalen vast met tests en Git-checkpoints.
+- Rapporteer wat werkelijk is getest, en onderscheid handmatige playtests,
+  automatische smoke-/regressietests en gemeten prestaties. Meld onzekerheid,
+  niet-geteste scenario's en meetvariatie. Verander niet ongemerkt meerdere
+  variabelen tegelijk. De gebruiker beoordeelt de interactieve wereld en beslist
+  over ontwerpkeuzes; Codex implementeert, test en documenteert.
+Bron: export regels 45–78, 102–153, 757–765, 817–824, 866–888, 927–963,
+992–1021 en 1077–1111.
+
+B. BENCHMARKDISCIPLINE EN HISTORISCHE NULMETINGEN
+
+- Eerste voorgestelde doelen: 1080p, 60 FPS, 2 km zichtafstand, snelle vlucht
+  én edits, met p99 en uitschieters als belangrijke maatstaf. Dit waren
+  startdoelen, geen gemeten limieten of garantie voor toekomstige gameplay.
+- Referentiehardware RTX 2070 SUPER (8 GB). Git, .NET 10 SDK en vulkaninfo
+  waren aanwezig. De driver rapporteerde Vulkan 1.4; de engine gebruikt
+  Vulkan 1.3. Verwar deze versies niet. Beschikbaarheid van de volledige
+  SDK was aanvankelijk niet bevestigd. RenderDoc is als hulpmiddel genoemd.
+- Eerste demo: 96 × 48 × 96, vliegcamera en plaats/verwijderactie. De
+  oude vaste benchmark gebruikt synchrone edit-remeshing als historische
+  referentie; interactieve streaming gebruikt asynchrone workers.
+- Eerste FIFO-nulmeting: twee 1080p Release-runs, zelfde route, zes edits;
+  p50 9,99 ms in beide, p99 11,77/14,26 ms, maxima 14,41/33,25 ms.
+- Uncapped nulmeting: tien Release-runs, 38.400 frames, 480 edits, verborgen
+  venster, 1080p. p50 1,174 ms, p99,9 3,178 ms; gemeten CPU-werk mediaan
+  0,042 ms, CPU-sync 1,129 ms, GPU-commando's 0,373 ms. De scopes kunnen
+  overlappen; tel ze niet zonder meer op. Frame 920 was in alle tien runs
+  het langzaamst: hoekedit met drie opnieuw gemeshte chunks; 4,84–5,92 ms
+  totaal, 2,95–3,39 ms remeshing. Geen geregistreerde GC-activiteit op dat
+  frame. Tiered compilation uitschakelen verkleinde de specifieke piek,
+  maar verslechterde p99,9 in de twee extra runs; instelling behouden.
+- Gebruik dezelfde buildconfiguratie, seed, route, resolutie, cullingmodus,
+  presentatiemodus, FPS-cap en vergelijkbare residentie. Historische
+  hoogteveld-LOD-metingen zijn geen kubische LOD-metingen. Hills en Alpine
+  gebruiken verschillende cameratrajecten; vergelijk ze niet als zuivere A/B.
+  Latere tests gebruiken 3440 × 1420 werkelijk framebufferformaat; oudere
+  interactieve captures ook 3440 × 1440. Verificatie heeft extra overhead en
+  hoort niet in reguliere performancevergelijkingen.
+- Meet afzonderlijk p50/p95/p99/p99,9, maximale frametijd, CPU/GPU-scopes,
+  allocaties, GC, residentie, meshpayload, arenareservering, laadtijd,
+  publicatiedoorvoer en herstel. Korte runs en vier editmetingen hebben
+  beperkte statistische kracht. Edit-to-present meet tot een succesvolle
+  presentaanroep, niet gegarandeerd tot zichtbare monitorpixels.
+- Historische commands: dotnet run -c Release -- --benchmark;
+  ./Benchmarks/Run-BenchmarkSuite.ps1. Raadpleeg de actuele README voor
+  eventuele gewijzigde argumenten.
+Bron: export regels 45–57, 90–95, 131–174, 218–222, 683–726, 772–812,
+833–861 en 977–987.
+
+C. MESHING, SHADERS EN MATERIAALIDENTITEIT
+
+- Eerste mesher gebruikte face culling: alleen zichtbare buitenvlakken,
+  elk als quad. Greedy meshing combineert aangrenzende vlakken met gelijke
+  richting en materiaal. Een 16 × 16 vlak kan idealiter één quad worden.
+- Kleurvariatie is uit meshdata naar fragmentshader verplaatst om de
+  samenvoeging niet te blokkeren. Gebruik chunk-lokale positie, verschuif
+  iets naar binnen langs de normaal, floor lokaal en tel de gehele
+  chunkorigin op. Dit voorkomt dat de kleine offset bij grote wereld-
+  coördinaten door floatprecisie verdwijnt. De hash gebruikt wereldidentiteit,
+  zodat kleur stabiel blijft bij herladen en remeshing.
+- Historische kleurbug: Y werd wel gebruikt, maar de tint herhaalde zich
+  om de 16 voxels. De nieuwe hash mengt X, Y, Z over hun volledige bereik;
+  tintvariatie ±8%. GPU-pixeltest op twee 48 hoge stenen kolommen:
+  vóór wijziging waren alle paren op afstand 16 identiek; na de wijziging
+  verschilden aangrenzende lagen in de testkolommen. De gebruiker bevestigde
+  visueel dat de correctie werkte. Niet opnieuw reduceren tot een XZ-hash.
+- Gemeten reeks oud / fragmentkleur + compactere vertices / greedy meshing:
+  piek meshgeheugen 6,54 / 4,36 / 0,75 MB; mediane GPU-tijd 0,50 / 0,34 /
+  0,10 ms; mediane CPU-remeshing per edit 0,40–0,41 / 0,39 / 0,56–0,58 ms.
+  Winst vooral geometrie, meshdata en GPU-tijd, ten koste van wat meer
+  remeshingwerk. Geometriechecks vergeleken vlakdekking inclusief grensedit.
+- Textuurresolutie is iets anders dan voxelresolutie. Texturen kunnen
+  gedeeld worden en over greedy quads per voxel herhalen. Een ongecomprimeerde
+  1024² RGBA-textuur met mipmaps kost ongeveer 5,3 MiB. Dit was een besproken
+  toekomstoptie, geen geïmplementeerde texturepipeline. Extra subvoxelgeometrie
+  heeft wel directe gevolgen voor meshing en geometrie.
+Bron: export regels 225–319 en 599–612.
+
+D. LOD: EXPLICIETE VISUELE KEUZES EN BEKENDE BEPERKINGEN
+
+- De oorspronkelijke heightfield-LOD is bewust verworpen. Een poging om
+  LOD-overgangen te verzachten maakte verre hellingen glad; de gebruiker
+  wees dit af. Smooth transitions mogen niet betekenen dat de voxelstijl
+  verdwijnt. Kubische representatie blijft uitgangspunt: stap 2^level in
+  X, Y en Z; LOD 0 = 1, LOD 1 = 2, ..., LOD 6 = 64.
+- Eerste historische diepteuitlezing toonde terrein op ca. 2,09 km bij
+  1 m per voxel. Volumetrische details kunnen alleen behouden blijven voor
+  zover resolutie en aggregatie dat toelaten. Een test bevestigde een
+  holte van 4³ met vloer en plafond op LOD 2. Kleine edits moeten bij
+  terugkeer exact terugkomen, ook als zij in de grove representatie verdwijnen.
+- Direct buiten het detailvenster begint LOD 1; grove fallback mag zichtbaar
+  blijven zolang detail nog wordt gebouwd. Hysteresis beperkt wisselen.
+- Oppervlaktebewuste materiaalaggregatie: bepaal bezetting los van materiaal.
+  Per zichtbaar vlak krijgen blootgestelde bronvoxels in dezelfde richting
+  voorrang. Geen hardcoded materiaalprioriteiten; bij gelijkstand beslist
+  het materiaal-ID deterministisch. Greedy meshing voegt gelijke vlakmaterialen
+  samen. Edits over tegelgrenzen tellen mee. Zo blijft gras bovenop gras,
+  terwijl aarde/steen aan zijkanten zichtbaar kunnen zijn.
+- Historische meting volume → oppervlak per zijde: LOD-build mediaan
+  0,46–0,51 → 0,57–0,64 ms; GPU-tijd vrijwel gelijk (0,151 ms);
+  piek resident meshdata 5,43 → 5,20 MB; LOD 6-build 1,46–1,63 →
+  2,87–3,12 ms. De gebruiker zag de visuele verbetering.
+- Alpine-probleem: LOD6-kubussen van 64³ bij een wereldhoogte van 64, met
+  binaire bezetting vanaf 50% geschatte vulling. Een buur onder de drempel
+  kan een zijvlak van 64 hoog blootleggen. Offline tegelproef (seed 1337,
+  1024 × 1024): steekproef en volledige telling vullen beide 13 van 256
+  LOD6-cellen, maar verschillen over twee specifieke cellen. Mediaan van
+  de equivalente werkelijk gevulde hoogte in de geselecteerde cellen 35,1
+  versus proxyhoogte 64. Nauwkeuriger tellen alleen lost het vormprobleem
+  niet op. Dit betreft één tegel, geen universele statistiek.
+- Latere richting: error-based LOD, met geprojecteerde contour-/dekkingsfout
+  van ouder versus kinderen en een expliciet meshbudget; vergelijk met
+  afstandsdrempels. Niet alvast implementeren tijdens sectiemigratie.
+  Een algemene wijziging van de occupancy-drempel kan overhangen behouden
+  maar grotten sluiten of boomkronen vergroten. Behoud kubische geometrie
+  en richtingafhankelijke materiaalkeuze.
+Bron: export regels 353–357, 410–544, 558–564 en 1051–1060.
+
+E. RENDERING EN VERTEXARENA
+
+- CPU-frustumculling was de eerste referentie. GPU-pad gebruikt compute
+  voor zichtbare meshes en schrijft indirecte commando's; één Vulkan-
+  multi-draw-indirect-aanroep voor terrein is niet hetzelfde als één
+  onderliggend drawcommando. De gedeelde arena maakt batching mogelijk.
+- Eerste vergelijking op de historische 1080p-LOD-route (3 runs per modus):
+  p50 zonder/CPU/GPU 1,83–1,88 / 1,16–1,23 / 1,10–1,12 ms; p99
+  3,05–4,36 / 1,73–2,70 / 2,04–2,87 ms. CPU-pad bleef toen standaard
+  wegens p99, ondanks lagere mediane CPU-kosten van GPU-pad. Verificatie
+  van 472.875 commando's; pixelgelijke beelden op twee standpunten.
+- Latere 103 × 103 benchmark maakt de schaalwinst zichtbaar: bij stilstand
+  beide paden exact 940.698 driehoeken; 3.503 directe draws versus één
+  indirecte API-aanroep; recording mediaan 6,91 → 0,88 ms. Stilstand
+  76,6 → 112,6 FPS; vlucht 85,5 → 125,6 FPS; p99 vlucht 17,11 → 13,40 ms.
+  Dit is de grotere benchmark, niet de oorspronkelijke 1080p-route.
+  Houd CPU-pad als correctheidsreferentie; lees actuele standaardinstelling
+  uit de code in plaats van die uit oude benchmarks af te leiden.
+- Historische 18 ms CPU-piek rond Z=-7,68: arena groeide van 4 naar 8 MiB;
+  bestaande vertices kopiëren nam 17,40 van 18,27 ms hoofdthreadtijd in.
+  De CPU las uit gemapt geheugen zonder HOST_CACHED. De oplossing gebruikt
+  GPU-transfer (0,38 ms bij deze groei, ca. 0,002 ms gemeten fencewacht
+  erna). De oude buffer wordt pas na de relevante fence vrijgegeven.
+- Grotere transfers blijven relevant: bij 37 × 37 groeide arena tot 64 MiB;
+  grootste GPU-transfer 3,00 ms, fencewacht voor hele framesubmit 4,37 ms.
+  Bij 103 × 103 was 512 MiB gereserveerd. Arenareservering is niet gelijk
+  aan meshpayload of volledig VRAM-gebruik. Volledige arena-migratie is
+  gecontroleerd door meshbytes vóór en na te vergelijken.
+- De gebruikersopdracht was niet-blokkerende groei en veilige levensduur;
+  het verslag beschrijft de daadwerkelijk toegepaste GPU-transfer/fence.
+  Trek daaruit geen conclusie dat alle mogelijke wachttijden zijn verdwenen.
+Bron: export regels 364–398, 745–752, 757–786, 800–812 en 833–842.
+
+F. STREAMING EN PLANNING: HOE WE BIJ DE HUIDIGE ARCHITECTUUR KWAMEN
+
+- Eerste streamer: 49 chunks, maximaal vier uitstaande jobs (maximaal
+  twee generatiejobs), drie uploads per renderframe; edits krijgen voorrang.
+  Deze historische limieten zijn later vervangen. Revisies verwerpen oude
+  resultaten. Negatieve wereldcoördinaten en herladen getest.
+- Bij 103 × 103 bleek volledige planning bij elke chunkgrens duur:
+  detail O(N log N), voor 10.609 kandidaten, terwijl bij één asstap slechts
+  103 binnenkomen en 103 vertrekken. LOD bouwde ca. 15.000 quadtree-items
+  opnieuw op, hoewel 98,6% behouden bleef. Alleen LOD-sortering mediaan
+  2,38 ms, piek 11,18 ms. Circa 99% van gemeten hoofdthreadallocaties
+  tijdens die CPU-vlucht kwam uit detail- en LOD-herplanning.
+- Incrementeel detailvenster verwerkt inkomende/uitgaande stroken en
+  herprioriteert open jobs. Incrementele LOD behoudt takken, revisies en
+  meshes; controleert gewijzigde split-/mergegrenzen; bouwt zichtbare
+  selectie alleen opnieuw op voor geraakte hoofdtegels. Volledige planner
+  blijft correctheidsreferentie en fallback voor teleports/grote radiuswijzigingen.
+- Laadstudie vóór batchupdate: CPU/GPU hadden vrijwel exact 10.178/10.179
+  renderframes nodig voor ongeveer 25.700 meshpublicaties, maar
+  72,96/57,88 s wandtijd. Dat motiveerde ontkoppeling van de rendercadans.
+- Huidige batched streaming (laatst expliciet gerapporteerde configuratie):
+  maximaal 240 vensterupdates/s, 12 detailjobs, 8 LOD-jobs en 64 wachtende
+  meshupdates met vertexdata. Begrensde queues houden geheugen beheersbaar.
+  Update- en rendercallbacks delen nog dezelfde thread. Vulkan-wachttijd
+  kan updates vertragen; claim dus geen volledige threadonafhankelijkheid.
+- 103 × 103, GPU-culling uncapped, opeenvolgende stappen:
+  Volledige planners: p99 13,46 ms; 79,68 KiB/frame; laden 57,88 s;
+    herstel 15,02 s; 445 publicaties/s.
+  Incrementeel detail: 11,40 ms; 57,21 KiB; 52,65 s; 14,32 s; 487/s.
+  Incrementele LOD: 9,86 ms; 1,84 KiB; 52,86 s; 13,72 s; 485/s.
+  Batched updatepad: 10,22 ms; 5,87 KiB; 16,74 s; 0,45 s; 1.524/s.
+  Alle 10.609 detailchunks waren aan het einde van de laatste vlucht al
+  resident. Hersteltijd telt door totdat detail én geplande LOD klaar zijn.
+- Eindversie laadtijd 103 × 103 bij softwarecaps 30/60/100/geen:
+  17,27 / 15,29 / 20,19 / 16,74 s. Alle vier hadden aan het vluchteinde
+  volle detailresidentie. Bij 30 FPS 503 renderframes tegenover 3.304
+  uncapped voor vrijwel dezelfde laadtijd. Doorvoer is niet meer direct
+  evenredig met renderframes; meetvariatie per cap blijft mogelijk.
+- Incrementele planners gecontroleerd tegen volledige planners in 140
+  stappen, inclusief uiteindelijke meshes na opeenvolgende grensedits.
+Bron: export regels 202–222, 800–812, 843–922.
+
+G. PROFILER, CAPTURE EN BEDIENING
+
+- Camera: klik om muis vast te leggen; WASD, Spatie, Ctrl, Shift versnelt.
+  Linkermuisknop verwijdert, rechtermuisknop plaatst steen. Esc geeft muis
+  vrij of sluit menu. F2 instellingen met persistente VSync-keuze; F3
+  profiler (verborgen bij start, tekstverversing 4×/s); F4 capture 15 s,
+  opnieuw F4 stopt eerder; F5 save; F6/F7 detailradius omlaag/omhoog.
+  Dit zijn laatst gedocumenteerde bedieningselementen, geen nieuw testresultaat.
+- Detailvenster standaard 7 × 7. Oude grens 17 × 17 is opgeheven; laatst
+  gemelde maxradius 127 chunks (255 × 255), begrensd om ruimte te behouden
+  voor eerste LOD-ring binnen de zichtafstand. Voorbeeld --detail-radius 18
+  betekent 37 × 37. Controleer actuele instelling na verticale migratie.
+- F4 schrijft CSV met frametijden, GPU-timestamps, streaming, allocaties,
+  GC en uitgesplitste hoofdthreadfasen. Onderscheid doel/residente/geselecteerde/
+  getekende chunks en LOD. Capture kan zonder zichtbare F3-overlay.
+- De oorspronkelijke capturelijst verdubbelde rond indices 4097, 8193,
+  16385; dat veroorzaakte tijdelijke allocatiepieken. De nieuwe opslag
+  reserveert bij start ca. 46,5 MiB voor 65.536 samples. Een uncapped
+  opname van 55.338 frames had nul sampleallocaties en nul capaciteitsgroei.
+  CSV-export na opname op een worker. Overlays worden vooraf voorbereid;
+  eerste overlayframe ca. 200 → 6 ms. F3 kan nog alloceren bij tekstupdates.
+- Engine-allocaties bij stilstand waren eerst 29.600 B/frame zonder
+  profiler (10.192 B detailplanning, 19.368 B LOD-planning, rest gering).
+  Oorzaak closures tijdens kandidatenloop ook als geen job werd ingepland.
+  Pas construeren wanneer daadwerkelijk een job start bracht dit naar 0
+  managed bytes/frame in die test. Dit is geen garantie voor nul allocaties
+  in elke latere engineconfiguratie of tijdens edits/streaming.
+- Na de drie afzonderlijke optimalisaties daalde het langste vluchtframe
+  met 100 FPS-softwarecap van 22,36 naar 10,00 ms en uncapped van 20,24
+  naar 4,54 ms (3440 × 1420, VSync uit). Houd oude captures als referentie.
+Bron: export regels 90–95, 333–337, 549–585, 618–678 en 729–786.
+
+H. GENERATOREN, SAVES EN ENGINE/DEMO-SCHEIDING
+
+- Saves v1: seed, generator-ID/versie en sparse voxelwijzigingen, inclusief
+  expliciet verwijderen naar lucht. Autosave, F5 en wachten bij normaal
+  afsluiten. Herstel over chunkgrenzen na herstart getest. Gesimuleerde
+  schrijffout en abrupt gestopt schrijfproces hielden vorige save byte
+  voor byte intact. Fysieke stroomuitval niet getest.
+- Hills en Flat (48 hoog) en Alpine (64 hoog) behouden hun oude resultaten
+  en savecompatibiliteit. Alpine: bergen, valleien, overhangen, kruisende
+  tunnels, bomen met stam/takken/bladeren. Smoketest bevestigt grotten en
+  bladeren op LOD 1 en 2. Generatoren en materiaaldefinities horen in demo.
+- Start Alpine: dotnet run -c Release -- --world saves/alpine.json --generator alpine.
+- Alpine 3440 × 1420, GPU-culling uncapped: 7/17/37 breed detailgebied:
+  vlucht-FPS 453,8/417,0/264,2; p99 2,58/2,83/4,80 ms; piek driehoeken
+  86.546/170.756/445.968; piek meshdata 11,6/28,0/98,5 MiB; mediane
+  edit-to-present 11,2/11,4/15,7 ms. Vier gecontroleerde edits bij stilstand.
+  Volledig laden 1,11/1,65/3,52 s. Legacy 37 × 37-smoketest had 14,8 s
+  nodig om tot rust te komen; timeout verruimd met behoud geometriechecks.
+- Materiaalregister globaal byte, 0 lucht, 255 overige ID's; kleuren per
+  vlak. Geen hardcoded materiaalvoorrang in engine-algoritmen. Breder
+  register raakt vertexpacking, shaders en LOD-stemtellers; niet zomaar
+  byte naar int vervangen. Later lokale paletten van globale runtime-ID's
+  met 1/2/4/8 bits per voxel en bredere fallback. Saves gebruiken dan
+  stabiele materiaalsleutels onafhankelijk van registratievolgorde.
+  Greedy meshing/LOD vergelijken opgeloste identiteit. GPU-breder veld
+  versus paletlookup later apart meten. Dit is voorgesteld, niet uitgevoerd.
+Bron: export regels 324–342, 927–987 en 1061–1064.
+
+I. VERTICALE ARCHITECTUUR — BESLUITEN VOOR DE VOLGENDE FASEN
+
+- Oude vaste kolom had 16 × 16 × WorldHeight, ulong-bezetting per kolom,
+  hele kolomkopie bij edit, alleen horizontale buurdata. Hoogtebeperking
+  zat ook in saves, renderer, LOD en streamer. Alleen constante verhogen
+  zou niet volstaan. Fase 1 en 2 hebben detailopslag gemigreerd; volledige
+  verticale streaming/LOD zijn nog gepland (zie actuele overdracht bovenaan).
+- 16³ gekozen als begin: 4 KiB dichte byte-data en behoud XZ-indeling.
+  Alternatieven 8³ (512 B, veel jobs/metadata), 16×32×16 (8 KiB, minder
+  verticale jobs/naden, meer editwerk) en 32³ (32 KiB, grotere kopieën,
+  andere XZ-indeling). Meet 16×32×16 eerst als job/publicatiekosten oplopen.
+  Bij 384 hoogte en 103² XZ-posities zou volledig dicht laden ca. 995 MiB
+  aan voxeldata kosten, exclusief meshes, snapshots en metadata.
+- SectionCoord(X,Y,Z), grenzen [MinY, MaxYExclusive), wereld-uitgelijnd
+  raster. Y=-1 → sectie -1, lokaal 15; Y=-17 → sectie -2, lokaal 15.
+  Vier toestanden onbekend/bekend leeg/homogeen/gemengd. Alleen gemengd
+  heeft dichte byte-array. Homogeen kan zichtbare vlakken hebben.
+  Onbekend is niet hetzelfde als lucht, ook bij raycasts en buurmeshing.
+- Bestaande SampleColumn-generatoren via adapter behouden. Voor nieuwe
+  generatoren voorgesteld: begrensde aanvraag voor sectie op absolute
+  coördinaten, zonder hele wereldkolom te hoeven genereren. Hergebruik
+  IMeshingVolume met zes buurvlakken. Edit kopieert eigensectie en
+  invalideert relevante buren. Meshpublicatie accepteert alleen actuele
+  eigen en relevante buurrevisies (of equivalente invalidatierevisie).
+- Fase 3: verticaal detailvenster, hysteresis, begrensd budget; voxelresidentie
+  apart van meshpublicatie. Test hoge berg, diepe grot, zwevende volumes,
+  negatieve Y. V1-offsets verliesloos omzetten, inclusief expliciete lucht.
+  Voor nieuwe wereldgrenzen eventuele v2-overgang eerst expliciet ontwerpen
+  (XYZ-editgroepen, wereldgrenzen); oude werelden behouden [0,48)/[0,64).
+- Fase 4: behoud XZ-quadtree. Verticaal begrensde volumes met sleutel
+  (level,tileX,tileZ,brickY); wereld-uitgelijnde kubussen. Gebruik Y-bereik-
+  bezetting om lege volumes over te slaan; min/max per kolom alleen is
+  onvoldoende voor lucht tussen zwevende structuur en terrein.
+  Publiceer dekking in 3D: vervang alleen corresponderend volume; houd ouder
+  zichtbaar totdat vervangende dekking gereed is, zo nodig groepsgewijs.
+  Definieer grensvlakeigenaarschap bij gemengde resoluties aan alle zes zijden.
+  GPU-arena/indirecte draws kunnen meshkandidaten met XYZ-sleutel en echte
+  meshgrenzen gebruiken. Houd quadtree tenzij concrete metingen aantonen
+  dat onafhankelijke XYZ-verfijning (octree) nodig is.
+- Test Y=-17,-16,-1,0,15,16 en beide wereldgrenzen; vlakdekking tegen dichte
+  referentie, volgordeonafhankelijkheid van jobs/generatie, nieuwste revisie,
+  edits op vlakken/randen/hoeken, save/reload, horizontale en verticale vlucht.
+  Identieke meshbytes tussen verschillende sectie-indelingen zijn niet nodig
+  als voxels en zichtbare vlakdekking equivalent zijn. Meet voxelpayload,
+  metadata, meshgeheugen, generatie-/meshtijd, publicatie en latency apart.
+- Fase 1 e165d11 en fase 2 623677d zijn afgerond; huidige legacy-demo laadt
+  nog volledig verticaal bereik per XZ-kolom. Grootste Hills-meting:
+  voxelpayload 124,32 → 65,45 MiB, meshpayload ca. 269 MiB, p99 ca. 10 ms,
+  laden ca. 16,9 s, hoofdthreadallocaties 5,9 → 8,4 kB/vluchtframe.
+  Herhaalde Alpine 37×37 p99 4,62 → 4,71 ms; editbereik 15,97–18,67 →
+  15,75–19,64 ms. Geen grote prestatiewinst of -regressie afleiden uit
+  kleine verschillen. Zie bestaand sectiebenchmarkverslag voor scopes.
+- Fase 3 en 4 apart uitvoeren en afzonderlijk vastleggen/testen. Error-based
+  LOD, lokale paletten en bredere materiaal-ID's zijn latere wijzigingen;
+  implementeer niet tegelijk met de huidige migratie.
+Bron: export regels 992–1127.
+
+J. GEBRUIK VAN DEZE OVERDRACHT
+
+Lees eerst de actuele status bovenaan, daarna deze historische context naar
+behoefte. Gebruik README, ROADMAP, Git en broncode voor de feitelijke huidige
+implementatie. Voor exacte benchmarkwaarden en testcondities zijn de
+bijbehorende docs/benchmarks en ruwe logs leidend. Historische metingen niet
+stilzwijgend vervangen of samenvoegen. Houd de overdracht actueel na een
+mijlpaal, inclusief motivatie, afgewezen opties, beperkingen en open werk.
