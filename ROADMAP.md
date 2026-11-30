@@ -6,11 +6,11 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Generieke voxelkolommen, een materiaalregister en verwisselbare generatoren. `alpine` test de engine met volumetrische grotten, overhangen en bomen. |
-| Verificatie | `--alpine-smoke` controleert generatie in tegengestelde chunkvolgordes, detail- en LOD-meshes, grotten aan chunkgrenzen en edits via save en LOD. De afzonderlijke `--alpine-benchmark` meet de complexe route. |
+| Laatste mijlpaal | Detailopslag en greedy meshing per 16³-sectie. Hills, Flat en Alpine behouden hun generator, verticale detailbereik en v1-saveformaat. |
+| Verificatie | `--section-smoke` vergelijkt voxeldata en vlakdekking met de dichte referentie en test verouderde meshresultaten. `--save-smoke` controleert v1-edits over verticale sectiegrenzen. `--alpine-smoke` test de complexe generator en LOD. |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Incrementele detail- en LOD-planning, begrensde worker- en uploadwachtrijen, een instelbaar detailvenster en grove tegels tot ruim 2 km. Saves bewaren generator-ID, versie, dimensies en gewijzigde voxels. |
-| Huidige grenzen | Een wereldkolom bevat maximaal 64 voxels boven Y = 0. Grove LOD behoudt volumetrische details zodra die voldoende dekking hebben op het grovere raster. |
-| Eerstvolgende taak | Beoordeel de Alpine-metingen en visuele LOD-overgangen. Gebruik de resultaten om het eerstvolgende werk aan de engine te kiezen. |
+| Huidige grenzen | Detailopslag ondersteunt expliciete Y-grenzen. De demo streamt en publiceert nog het volledige bereik per XZ-kolom. V1-saves en de huidige quadtree gebruiken het verticale bereik van de legacy-generator. |
+| Eerstvolgende taak | Fase 3. Verticaal streamen met een begrensd venster, een afzonderlijke testgenerator en expliciet gedrag voor onbekende secties. |
 
 Starten en de smoketest uitvoeren staat in de [README](README.md). Zie voor het huidige terrein, de meshing en de renderer respectievelijk [Terrain.cs](World/Terrain.cs), [Mesher.cs](World/Mesher.cs) en [Graphics](Graphics/).
 
@@ -18,8 +18,8 @@ Starten en de smoketest uitvoeren staat in de [README](README.md). Zie voor het 
 
 - **C# voor de engine, shaders voor GPU-werk.** We beginnen met compacte aaneengesloten buffers en meten allocaties op de hete paden. Voor een eventueel C++-experiment kiezen we één gemeten CPU-bottleneck en vergelijken we dezelfde input, inclusief interopkosten.
 - **De werelddata bepaalt wat er staat.** Meshes en LOD zijn afgeleide data. Een edit verandert eerst de voxeldata. Alleen jobs met de actuele revisie mogen hun resultaat publiceren. Vulkan-resources blijven leven zolang ingediend GPU-werk ze kan gebruiken.
-- **Variatie loopt via interne contracten.** Generatoren bemonsteren deterministische wereldkolommen. Het materiaalregister levert stabiele byte-ID's, met nul voor lucht, en kleuren per vlak. Registratie gebeurt bij het samenstellen van de applicatie. De keuze voor een publieke plugin-API volgt uit werkende voorbeelden.
-- **Sparse opslag begint per sectie.** Lege gebieden hoeven geen dichte voxelbuffer te hebben. Voor gemengde secties beginnen we met compacte arrays. Paletten, compressie en andere opslagvormen beoordelen we met geheugencijfers en editkosten.
+- **Variatie loopt via interne contracten.** De oude generatoren blijven deterministische wereldkolommen leveren via een adapter. Sectiegeneratoren kunnen absolute coördinaten binnen eigen verticale grenzen bemonsteren. Het materiaalregister gebruikt byte-ID's. Met nul voor lucht zijn er maximaal 255 registreerbare materialen.
+- **Sparse opslag per sectie.** Onbekend, bekend leeg, homogeen gevuld en gemengd zijn afzonderlijke toestanden. Gemengde secties gebruiken dichte byte-arrays. Lege en homogene secties hebben geen dichte voxelbuffer.
 
 ## Mijlpalen
 
@@ -81,6 +81,15 @@ De [materiaalvergelijking](docs/benchmarks/2026-11-29-surface-materials/README.m
 Speelkeuzes volgen pas wanneer er een spelconcept is. Verdere optimalisatie van volumetrische generatie en LOD volgt uit metingen van de complexe route. De interne registers geven een uitbreidingspunt voor nieuwe werelden en materialen.
 
 De eerste Alpine-vluchten op de RTX 2070 SUPER haalden bij 7 × 7, 17 × 17 en 37 × 37 detailchunks respectievelijk ongeveer 2,6, 2,8 en 4,8 ms p99. De hoogste gemeten meshpayload was circa 98,5 MiB bij 37 × 37. Gebruik dezelfde route en instellingen voor volgende vergelijkingen. De oudere `hills`-resultaten blijven een aparte referentie met hun eigen route.
+
+### 7. Driedimensionale detailsecties en verticale streaming
+
+1. **Detailopslag.** Adresseer 16³-secties in X, Y en Z en bouw greedy meshes met zes buurvlakken. Publiceer de sectiemeshes voorlopig gezamenlijk per XZ-kolom en verwerp verouderde resultaten na edits en buurwijzigingen.
+2. **Compatibiliteit.** Vergelijk Hills, Flat en Alpine met de dichte referentie op voxelniveau en zichtbare vlakdekking. V1-offsets vertalen verliesloos naar sectieadressen. Zie de [sectiemeting](docs/benchmarks/2026-11-30-vertical-sections/README.md) voor de vergelijking op de bestaande routes.
+3. **Verticale streaming.** Stream secties onafhankelijk met hysteresis en werkbudgetten. Voeg een deterministische testwereld toe met hoge bergen, diepe grotten, negatieve Y en zwevende volumes. Geef onbekende secties een expliciete betekenis bij queries en meshing. Leg een eventuele v2-migratie vast voordat werelden buiten v1-grenzen opgeslagen worden.
+4. **Volumetrische LOD.** Behoud de XZ-quadtree en voeg verticale volumes met driedimensionale dekking toe. Houd oudergeometrie zichtbaar tot de vervangende dekking klaar is. Test resolutiegrenzen aan zes kanten en behoud de oppervlaktebewuste materiaalaggregatie.
+
+Onderzoek daarna error-based LOD met een zichtbaarheidsfout en een meshbudget. Plan lokale sectiepaletten en bredere globale materiaal-ID’s als aparte wijziging. Vergelijk hun kosten voor opslag, edits, greedy meshing, LOD-stemming en indirecte rendering.
 
 ## Voorgestelde prestatiedoelen
 

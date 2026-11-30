@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Voxelith.Tests;
 
@@ -37,6 +38,7 @@ internal static class SaveSmoke
             if (!before.AsSpan().SequenceEqual(Hash(hills)) || testDirectory.GetFiles("*.tmp").Length != 1)
                 throw new InvalidOperationException("The interruption did not preserve the committed save and staged file.");
             Child("read", hills);
+            CheckVersionOneSections(testDirectory.FullName);
 
             CheckInvalidSave(testDirectory.FullName, "bad.json", "{\"schemaVersion\":1,");
             string world = File.ReadAllText(hills);
@@ -50,6 +52,46 @@ internal static class SaveSmoke
         finally
         {
             testDirectory.Delete(recursive: true);
+        }
+    }
+
+    private static void CheckVersionOneSections(string directory)
+    {
+        string path = Path.Combine(directory, "legacy-sections.json");
+        File.WriteAllText(path, """
+            {"schemaVersion":1,"world":{"seed":1337,"generatorId":"flat","generatorVersion":1},
+             "chunkSize":16,"chunkHeight":48,"chunks":[{"x":-1,"z":-2,"voxels":[
+               {"offset":4095,"material":0},{"offset":4096,"material":0},{"offset":8191,"material":7},
+               {"offset":8192,"material":6},{"offset":12287,"material":8}]}]}
+            """);
+        using (var session = DemoWorlds.Open(path, defaultSeed: 0))
+        {
+            var terrain = session.Terrain;
+            var coord = new ChunkCoord(-1, -2);
+            terrain.Load(coord, terrain.GenerateChunk(coord));
+            if (terrain.Get(new(-1, 15, -17)) != VoxelMaterial.Air ||
+                terrain.Get(new(-16, 16, -32)) != VoxelMaterial.Air ||
+                terrain.Get(new(-1, 31, -17)) != DemoMaterials.Leaves ||
+                terrain.Get(new(-16, 32, -32)) != DemoMaterials.Bark ||
+                terrain.Get(new(-1, 47, -17)) != DemoMaterials.Marker)
+                throw new InvalidOperationException("Version-one edits did not reach their expected section cells.");
+            terrain.Unload(coord);
+            terrain.Load(coord, terrain.GenerateChunk(coord));
+            if (terrain.Get(new(-16, 16, -32)) != VoxelMaterial.Air)
+                throw new InvalidOperationException("An explicit air override was lost during unload and reload.");
+
+            var changes = terrain.CopyEdits().Single().Voxels;
+            using var exported = new WorldSaveStore(Path.Combine(directory, "rewritten-v1.json"));
+            exported.Save(WorldSave.Capture(session.Definition, terrain));
+            if (!changes.Select(edit => edit.Offset).Order().SequenceEqual([4095, 4096, 8191, 8192, 12287]) ||
+                exported.Load() is not { SchemaVersion: 1 } save ||
+                !save.Chunks.Single().Voxels.AsSpan().SequenceEqual(changes))
+                throw new InvalidOperationException("Version-one offsets and materials did not round-trip.");
+            using var json = JsonDocument.Parse(File.ReadAllText(exported.Path));
+            var voxel = json.RootElement.GetProperty("chunks")[0].GetProperty("voxels")[0];
+            if (voxel.EnumerateObject().Count() != 2 || !voxel.TryGetProperty("offset", out _) ||
+                !voxel.TryGetProperty("material", out _))
+                throw new InvalidOperationException("The version-one voxel format changed.");
         }
     }
 

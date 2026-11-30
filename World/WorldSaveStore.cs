@@ -4,7 +4,14 @@ using System.Text.Json.Serialization;
 namespace Voxelith.World;
 
 [method: JsonConstructor]
-internal readonly record struct VoxelEdit(int Offset, Material Material);
+internal readonly record struct VoxelEdit(int Offset, Material Material)
+{
+    [JsonIgnore]
+    public (int SectionY, int Index) SectionAddress => (Offset / SectionData.Volume, Offset % SectionData.Volume);
+
+    public static VoxelEdit FromSectionAddress(int sectionY, int index, Material material) =>
+        new(sectionY * SectionData.Volume + index, material);
+}
 [method: JsonConstructor]
 internal readonly record struct ChunkEdits(int X, int Z, VoxelEdit[] Voxels)
 {

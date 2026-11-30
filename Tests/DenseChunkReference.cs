@@ -4,6 +4,22 @@ namespace Voxelith.Tests;
 
 internal static class DenseChunkReference
 {
+    public static Material[] Generate(ITerrainGenerator generator, ChunkCoord coord)
+    {
+        // Reference layout predates the section adapter and uses absolute column heights.
+        var data = new Material[Terrain.ChunkSize * Terrain.ChunkSize * generator.Height];
+        var origin = coord.Origin;
+        for (int z = 0; z < Terrain.ChunkSize; z++)
+        for (int x = 0; x < Terrain.ChunkSize; x++)
+        {
+            var column = generator.SampleColumn(origin.X + x, origin.Z + z);
+            for (int y = 0; y < generator.Height; y++)
+                if ((column.Solid & (1UL << y)) != 0)
+                    data[Terrain.Offset(x, y, z)] = column.At(y);
+        }
+        return data;
+    }
+
     public static ChunkNeighborhood Read(Terrain terrain, ChunkCoord coord)
     {
         Material[]? ReadColumn(ChunkCoord column)

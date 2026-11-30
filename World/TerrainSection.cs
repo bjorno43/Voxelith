@@ -22,6 +22,9 @@ internal readonly record struct WorldBounds(int MinY, int MaxYExclusive)
 
 internal enum SectionState : byte { Unknown, Empty, Uniform, Mixed }
 
+internal readonly record struct SectionStorageMetrics(int Empty, int Uniform, int Mixed, long VoxelPayloadBytes,
+    long ResidentKeyValueBytes);
+
 // Only the creator can write a mixed array. Published copies share it with worker snapshots.
 internal readonly struct SectionData
 {

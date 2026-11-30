@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Numerics;
 using Voxelith.Demo;
+using Voxelith.Graphics;
 using Voxelith.World;
 
 namespace Voxelith.Tests;
@@ -49,8 +52,75 @@ internal static class SectionSmoke
         foreach (var coord in new ChunkCoord[] { new(0, 0), new(-1, 0), new(0, -1) })
             full.Load(coord, full.GenerateChunk(coord));
         MeshingSmoke.CheckCoverage(DenseChunkReference.Read(full, new(0, 0)), full.BuildMesh(new(0, 0)), full.Bounds.MinY);
-        Console.WriteLine("Section smoke passed: signed addresses, sparse states, neighbor snapshots and exact face coverage.");
+        CheckLegacyGenerators();
+        CheckStaleMeshPublication();
+        Console.WriteLine("Section smoke passed: signed addresses, sparse states, legacy reference coverage and stale mesh rejection.");
         return 0;
+    }
+
+    private static void CheckLegacyGenerators()
+    {
+        foreach (ITerrainGenerator generator in new ITerrainGenerator[] { new Hills(1337), new FlatTerrain(1337), new AlpineTerrain(1337) })
+        {
+            var terrain = new Terrain(generator);
+            ChunkCoord[] coords = [new(-1, -1), new(0, -1), new(-1, 0), new(0, 0), new(8, -9)];
+            var reference = coords.ToDictionary(coord => coord, coord => DenseChunkReference.Generate(generator, coord));
+            var generated = new SectionData[coords.Length][];
+            Parallel.For(0, coords.Length, i => generated[i] = terrain.GenerateChunk(coords[i]));
+            for (int i = coords.Length - 1; i >= 0; i--)
+                terrain.Load(coords[i], generated[i]);
+
+            foreach (var coord in coords)
+            {
+                var actual = DenseChunkReference.Read(terrain, coord);
+                var expected = new ChunkNeighborhood(coord, reference[coord], reference.GetValueOrDefault(coord.Offset(-1, 0)),
+                    reference.GetValueOrDefault(coord.Offset(1, 0)), reference.GetValueOrDefault(coord.Offset(0, -1)),
+                    reference.GetValueOrDefault(coord.Offset(0, 1)), generator.Height);
+                Require(actual.Center.AsSpan().SequenceEqual(expected.Center), $"Legacy voxel data for {generator.GetType().Name}");
+                MeshingSmoke.CheckCoverage(expected, terrain.BuildMesh(coord));
+            }
+        }
+    }
+
+    private static void CheckStaleMeshPublication()
+    {
+        var terrain = new Terrain(new FlatTerrain(1337), retainUnloadedEdits: true);
+        var eye = new Vector3(8, 24, 8);
+        Dictionary<ChunkCoord, Vertex[]>? expected = null;
+        HashSet<ChunkCoord> verified = [];
+        using var streamer = new TerrainStreamer(terrain, (coord, mesh) =>
+        {
+            if (expected == null)
+                return;
+            Require(expected.TryGetValue(coord, out var current) && mesh.AsSpan().SequenceEqual(current),
+                "A stale own or neighbor mesh was published");
+            verified.Add(coord);
+        }, incremental: true, batched: true);
+        streamer.SetDetailRadius(1);
+        StepUntil(() => streamer.IsSettled, TerrainStreamer.UploadLimit);
+
+        var corner = new Cell(15, 15, 15);
+        Require(streamer.Edit(corner, VoxelMaterial.Air), "First edit");
+        StepUntil(() => streamer.ReadyUploads == 3, 0);
+        Require(streamer.Edit(corner with { Y = 16 }, VoxelMaterial.Air), "Edit across the vertical boundary");
+        Require(streamer.Edit(corner with { X = 16 }, VoxelMaterial.Air), "Edit in the adjacent column");
+        expected = new ChunkCoord[] { new(0, 0), new(1, 0), new(0, 1), new(1, 1) }
+            .ToDictionary(coord => coord, terrain.BuildMesh);
+        StepUntil(() => streamer.IsSettled, TerrainStreamer.UploadLimit);
+        Require(verified.SetEquals(expected.Keys), "All affected columns were republished");
+
+        void StepUntil(Func<bool> done, int budget)
+        {
+            var timer = Stopwatch.StartNew();
+            FramePhases phases = default;
+            while (!done())
+            {
+                if (timer.Elapsed > TimeSpan.FromSeconds(10))
+                    throw new TimeoutException("Section streaming smoke did not reach its target state.");
+                streamer.Tick(eye, ref phases, budget);
+                Thread.Sleep(1);
+            }
+        }
     }
 
     private static void Require(bool condition, string subject)

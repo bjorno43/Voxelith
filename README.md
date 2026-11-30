@@ -37,7 +37,7 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 
 ## Huidige wereld
 
-De interactieve demo genereert terrein uit de wereldseed terwijl je vliegt. De detailradius telt chunks vanaf de huidige camerachunk op X en Z. De standaardradius van 3 geeft een venster van 7 × 7 chunks van elk 16 × 48 × 16 voxels. F6 en F7 wijzigen de radius voor de huidige sessie. Er past minimaal één detailchunk in het venster. De maximale radius is 127 chunks, zodat de eerste LOD-ring nog binnen de zichtafstand valt. De titelbalk toont de gekozen venstergrootte en de render-FPS. Start bijvoorbeeld met `dotnet run -c Release -- --detail-radius 18` voor 37 × 37 chunks. Deze optie werkt ook samen met `--world`.
+De interactieve demo genereert terrein uit de wereldseed terwijl je vliegt. De detailradius telt XZ-kolommen vanaf de huidige camerachunk. De standaardradius van 3 geeft een venster van 7 × 7 kolommen, met het volledige verticale bereik van de gekozen wereld. Voxeldata wordt intern opgeslagen en gemesht in secties van 16 × 16 × 16. F6 en F7 wijzigen de radius voor de huidige sessie. De maximale radius is 127 chunks, zodat de eerste LOD-ring nog binnen de zichtafstand valt. De titelbalk toont de gekozen venstergrootte en de render-FPS. Start bijvoorbeeld met `dotnet run -c Release -- --detail-radius 18` voor 37 × 37 kolommen. Deze optie werkt ook samen met `--world`.
 
 Open **Instellingen** met F2 om VSync te wisselen. Klik op de VSync-regel of druk op Enter. Sluit het menu met Esc of F2. De wijziging gaat direct in en wordt in `settings.json` in de werkmap bewaard, voor alle werelden.
 
@@ -78,6 +78,8 @@ Gras en aarde krijgen kleurvariatie over meerdere chunks vanuit dezelfde wereldc
 `World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. `Graphics/` bouwt uit het register het shaderpalet en tekent de meshes. De materiaal-ID’s in saves zijn stabiel. Nieuwe registraties krijgen een vrij ID tussen 1 en 255.
 
 Meet de afzonderlijke Alpine-route met `dotnet run -c Release -- --alpine-benchmark` en herhaal met `--detail-radius 8` voor 17 × 17 chunks. De samenvatting bevat geometrie, gealloceerde mesh- en arenabytes, CPU- en GPU-tijd, frametijden en streamingcijfers. Vier edits meten de tijd vanaf `Edit` tot de eerste succesvol gepresenteerde frameaanroep met de gecontroleerde gewijzigde mesh. De meting eindigt bij de Vulkan-aanroep en omvat de fysieke schermpresentatie niet. `--alpine-smoke` controleert determinisme, meshdekking en savegegevens.
+
+`--section-smoke` controleert getekende sectiegrenzen, negatieve coördinaten, opslagtoestanden, de dichte voxelreferentie en het verwerpen van achterhaalde workerresultaten. De profilerbenchmark rapporteert bij het begin en einde de residente sectietoestanden, voxelpayload en de payload van de residente sleutels en waarden. Dictionary-overhead, arrayheaders en tijdelijke workersnapshots vallen buiten deze cijfers. Meshpayload wordt apart gerapporteerd.
 
 ## Werelden opslaan
 

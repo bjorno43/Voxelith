@@ -91,7 +91,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine]] [--detail-radius <chunks>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify] [--detail-radius <chunks>]");
-    Console.Error.WriteLine("Test modes: --smoke | --planner-smoke | --stream-smoke | --save-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
+    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --planner-smoke | --stream-smoke | --save-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
 }

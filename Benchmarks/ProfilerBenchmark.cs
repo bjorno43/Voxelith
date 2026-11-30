@@ -24,6 +24,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
     private long routeStart;
     private double warmupSeconds;
     private int initialResidents;
+    private SectionStorageMetrics initialStorage;
     private PhaseMeasurement setup;
     private StreamingLoadStudy.LoadPhase? initialLoad, recovery;
     private object? initialLoadReport;
@@ -56,7 +57,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
         if (wall.Elapsed > TimeSpan.FromMinutes(15))
             throw new TimeoutException($"Profiler benchmark timed out with {terrain.LoadedCount}/{near.ResidentLimit} detail chunks and {lod.TileCount} LOD tiles resident.");
         if (recovery != null)
-            return AdvanceLoad(End, terrain, near, lod, renderer, recovery) && Finish(near, renderer);
+            return AdvanceLoad(End, terrain, near, lod, renderer, recovery) && Finish(terrain, near, renderer);
         if (!ready)
         {
             if (Study != null)
@@ -67,6 +68,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
                     initialLoadReport = initialLoad.Read(Study!);
                 initialResidents = terrain.LoadedCount;
                 warmupSeconds = wall.Elapsed.TotalSeconds;
+                initialStorage = terrain.MeasureSectionStorage();
                 var start = FramePhases.StartMeasured();
                 if (mode is "overlay" or "both")
                     overlay = new EngineProfiler();
@@ -138,7 +140,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
             Console.WriteLine($"Flight complete. Measuring recovery from {terrain.LoadedCount}/{near.ResidentLimit} detail chunks.");
             return false;
         }
-        return Finish(near, renderer);
+        return Finish(terrain, near, renderer);
     }
 
     private Vector3 Eye(double elapsed)
@@ -171,7 +173,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
             (near.IsSettled && lod.IsSettled);
     }
 
-    private bool Finish(TerrainStreamer near, VulkanRenderer renderer)
+    private bool Finish(Terrain terrain, TerrainStreamer near, VulkanRenderer renderer)
     {
         if (alpineRoute != null && alpineRoute.EditLatencyMs.Count != 4)
             throw new InvalidOperationException($"Only {alpineRoute.EditLatencyMs.Count} of four alpine edits reached a presented frame.");
@@ -196,6 +198,7 @@ internal sealed class ProfilerBenchmark(string mode, string? pacing, bool stream
             Stage = stage.ToString(),
             Generator = alpine ? DemoWorlds.Alpine : DemoWorlds.Reference, EditToPresentedMs = alpineRoute?.EditLatencyMs,
             DetailWidth = width, DetailTarget = near.ResidentLimit, InitialResidents = initialResidents, WarmupSeconds = warmupSeconds,
+            InitialSectionStorage = initialStorage, EndSectionStorage = terrain.MeasureSectionStorage(),
             InitialLoad = initialLoadReport, Recovery = recovery?.Read(Study!),
             Renderer = renderer.TerrainMode.ToString(), renderer.TerrainArenaBytes, renderer.VerifiedCandidates, renderer.VerifiedArenaCopies,
             SetupMs = setup.Ms, SetupBytes = setup.Bytes,

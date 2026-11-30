@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Voxelith.World;
 
@@ -38,10 +39,7 @@ internal sealed class Terrain
             {
                 var changes = new Dictionary<(int, int), Material>(chunk.Voxels.Length);
                 foreach (var edit in chunk.Voxels)
-                {
-                    var cell = LodSource.DecodeEdit(chunk.Coord.Origin, edit.Offset);
-                    changes.Add((SectionCoord.FromCell(cell).Y, SectionCoord.Index(cell)), edit.Material);
-                }
+                    changes.Add(edit.SectionAddress, edit.Material);
                 edits.Add(chunk.Coord, changes);
             }
     }
@@ -58,6 +56,26 @@ internal sealed class Terrain
     public long EditRevision { get; private set; }
     public int LoadedCount => columns.Count;
     public bool IsLoaded(ChunkCoord coord) => columns.Contains(coord);
+
+    public SectionStorageMetrics MeasureSectionStorage()
+    {
+        int empty = 0, uniform = 0, mixed = 0;
+        foreach (var section in sections.Values)
+        {
+            switch (section.State)
+            {
+                case SectionState.Empty: empty++; break;
+                case SectionState.Uniform: uniform++; break;
+                case SectionState.Mixed: mixed++; break;
+            }
+        }
+
+        // Resident key/value payload only. Excludes dictionary structural overhead,
+        // backing-array headers, unused capacity, and worker snapshots.
+        long entries = (long)sections.Count * (Unsafe.SizeOf<SectionCoord>() + Unsafe.SizeOf<SectionData>()) +
+            (long)columns.Count * Unsafe.SizeOf<ChunkCoord>();
+        return new(empty, uniform, mixed, (long)mixed * SectionData.Volume, entries);
+    }
 
     public bool Unload(ChunkCoord coord)
     {
@@ -242,7 +260,7 @@ internal sealed class Terrain
 
     private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<(int SectionY, int Index), Material> changes) =>
         new(coord.X, coord.Z, changes.Select(voxel =>
-            new VoxelEdit(voxel.Key.SectionY * SectionData.Volume + voxel.Key.Index, voxel.Value)).ToArray());
+            VoxelEdit.FromSectionAddress(voxel.Key.SectionY, voxel.Key.Index, voxel.Value)).ToArray());
 
     private void RememberEdit(SectionCoord coord, Cell cell, int index, Material material)
     {
