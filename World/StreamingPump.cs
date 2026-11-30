@@ -24,6 +24,15 @@ internal sealed class StreamingPump
         workload.End(start);
     }
 
+    public void Update(Vector3 eye, SectionStreamer near, VulkanRenderer renderer, bool trace, bool profile)
+    {
+        phases.Enabled = trace;
+        var start = profile ? FramePhases.StartMeasured() : default;
+        int available = Math.Max(0, PendingLimit - renderer.PendingMeshCount);
+        nearUpdates += near.Tick(eye, ref phases, available);
+        workload.End(start);
+    }
+
     public StreamingBatch Take(bool trace)
     {
         phases.Enabled = trace;

@@ -21,12 +21,14 @@ internal static class DemoWorlds
 {
     public const string Reference = "hills";
     public const string Alpine = "alpine";
+    public const string Vertical = "vertical";
     public static readonly Vector3 AlpineSpawn = new(28, 55, 88);
 
     public static GeneratorRegistry Generators { get; } = new GeneratorRegistry()
         .Register(Reference, 1, seed => new Hills(seed))
         .Register("flat", 1, seed => new FlatTerrain(seed))
-        .Register(Alpine, 1, seed => new AlpineTerrain(seed));
+        .Register(Alpine, 1, seed => new AlpineTerrain(seed))
+        .RegisterSections(Vertical, 1, seed => new VerticalTerrain(seed));
 
     public static WorldSession Open(string path, int defaultSeed, string? generator = null, Action? beforeCommit = null) =>
         WorldSession.Open(path, new WorldDefinition(defaultSeed, generator ?? Reference, 1), generator,

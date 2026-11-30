@@ -11,6 +11,8 @@ if (args is ["--vulkan-lifetime-smoke"])
     return VulkanLifetimeSmoke.Run();
 if (args is ["--section-smoke"])
     return SectionSmoke.Run();
+if (args is ["--vertical-smoke"])
+    return VerticalSmoke.Run();
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])
@@ -31,6 +33,27 @@ if (radiusArgument >= 0)
         return 2;
     }
     args = [.. args[..radiusArgument], .. args[(radiusArgument + 2)..]];
+}
+int verticalRadius = SectionStreamer.DefaultVerticalRadius;
+int verticalArgument = Array.IndexOf(args, "--vertical-radius");
+if (verticalArgument >= 0)
+{
+    if (verticalArgument + 1 >= args.Length || !int.TryParse(args[verticalArgument + 1], out verticalRadius) ||
+        verticalRadius < 1 || verticalRadius > SectionStreamer.MaxVerticalRadius)
+    {
+        Console.Error.WriteLine($"--vertical-radius requires an integer from 1 through {SectionStreamer.MaxVerticalRadius}.");
+        return 2;
+    }
+    args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
+}
+if (args is ["--vertical-benchmark"] or ["--vertical-benchmark", "tall" or "verify"])
+{
+    if (detailRadius > SectionStreamer.MaxHorizontalRadius)
+    {
+        Console.Error.WriteLine($"Section streaming supports a horizontal radius of at most {SectionStreamer.MaxHorizontalRadius}.");
+        return 2;
+    }
+    return VerticalBenchmark.Run(seed, detailRadius, verticalRadius, tall: args is [_, "tall"], verify: args is [_, "verify"]);
 }
 int studyArgument = Array.IndexOf(args, "--streaming-study");
 if (studyArgument >= 0)
@@ -91,15 +114,20 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 }
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
-    Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine]] [--detail-radius <chunks>]");
-    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify] [--detail-radius <chunks>]");
-    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
+    Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
+    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify] or --vertical-benchmark [tall|verify]");
+    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
 }
 if (!interactive && profilerBenchmarkMode == null && radiusArgument >= 0)
 {
     Console.Error.WriteLine("--detail-radius is available in interactive worlds and the profiler benchmark.");
+    return 2;
+}
+if (!interactive && verticalArgument >= 0)
+{
+    Console.Error.WriteLine("--vertical-radius is available in interactive worlds and the vertical benchmark.");
     return 2;
 }
 if (!interactive && profilerBenchmarkMode == null && selectedStage.HasValue)
@@ -133,6 +161,12 @@ if (interactive)
     }
 }
 using var session = openedSession;
+bool sectionStreaming = session != null && (session.Terrain.RequiresSectionStreaming || verticalArgument >= 0);
+if (sectionStreaming && (detailRadius > SectionStreamer.MaxHorizontalRadius || selectedStage.HasValue))
+{
+    Console.Error.WriteLine($"Section streaming uses the update path and supports a horizontal radius of at most {SectionStreamer.MaxHorizontalRadius}.");
+    return 2;
+}
 StreamingStage stage = selectedStage ?? (interactive || alpineBenchmark ? StreamingStage.Batched : StreamingStage.Reference);
 
 string? benchmarkOutput = benchmark ? Environment.GetEnvironmentVariable("VOXELITH_BENCHMARK_OUTPUT") : null;
@@ -163,7 +197,7 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     benchmark ? new BenchmarkRun(seed, benchmarkOutput) : null, streamBenchmark ? new StreamingBenchmark(seed) : null,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
-    stage);
+    stage, sectionStreaming ? verticalRadius : null);
 VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;

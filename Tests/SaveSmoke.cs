@@ -84,7 +84,7 @@ internal static class SaveSmoke
             using var exported = new WorldSaveStore(Path.Combine(directory, "rewritten-v1.json"));
             exported.Save(WorldSave.Capture(session.Definition, terrain));
             if (!changes.Select(edit => edit.Offset).Order().SequenceEqual([4095, 4096, 8191, 8192, 12287]) ||
-                exported.Load() is not { SchemaVersion: 1 } save ||
+                exported.Load() is not WorldSave { SchemaVersion: 1 } save ||
                 !save.Chunks.Single().Voxels.AsSpan().SequenceEqual(changes))
                 throw new InvalidOperationException("Version-one offsets and materials did not round-trip.");
             using var json = JsonDocument.Parse(File.ReadAllText(exported.Path));

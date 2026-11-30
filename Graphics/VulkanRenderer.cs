@@ -39,10 +39,13 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
 
     private readonly record struct Mesh(Buffer Buffer, DeviceMemory Memory, uint VertexCount, ulong AllocationBytes,
         uint FirstVertex = 0);
-    private readonly record struct MeshKey(ChunkCoord Origin, int Level)
+    private readonly record struct MeshKey(ChunkCoord Origin, int Level, int SectionY = 0)
     {
         public static MeshKey Fine(ChunkCoord coord) => new(coord, -1);
+        public static MeshKey Section(SectionCoord coord) => new(coord.Column, -2, coord.Y);
         public static MeshKey Coarse(LodTile tile) => new(tile.OriginChunk, tile.Level);
+        public bool IsSection => Level == -2;
+        public Cell Position => Origin.Origin with { Y = SectionY << Terrain.ChunkShift };
     }
 
     public TerrainRenderMode TerrainMode { get; private set; }
@@ -289,6 +292,17 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     public int PendingMeshCount => pendingMeshes.Count;
 
     public void SetMesh(ChunkCoord coord, Vertex[] vertices) => pendingMeshes[MeshKey.Fine(coord)] = vertices;
+    public void SetSectionMesh(SectionCoord coord, Vertex[] vertices)
+    {
+        var key = MeshKey.Section(coord);
+        if (vertices.Length == 0 && !meshes.ContainsKey(key))
+            pendingMeshes.Remove(key);
+        else
+            pendingMeshes[key] = vertices;
+    }
+
+    public bool HasSectionMesh(SectionCoord coord) => meshes.ContainsKey(MeshKey.Section(coord)) &&
+        !pendingMeshes.ContainsKey(MeshKey.Section(coord));
     public void SetLodMesh(LodTile tile, Vertex[] vertices) => pendingMeshes[MeshKey.Coarse(tile)] = vertices;
     public int MeshCount => meshes.Count;
     public ulong MeshMemoryBytes { get; private set; }

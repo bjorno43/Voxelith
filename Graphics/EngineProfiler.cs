@@ -73,7 +73,8 @@ internal sealed class EngineProfiler
         Row("MAIN THREAD CPU", F($"{cpuMs / frames:F2} MS"));
         Row("GPU FRAME", gpuFrames == 0 ? "N/A" : F($"{gpuMs / gpuFrames:F2} MS"));
         Line(y); y += 13;
-        Row("DETAIL REGION", F($"{s.DetailWidth} X {s.DetailWidth}"));
+        Row("DETAIL REGION", s.DetailHeight == 0 ? F($"{s.DetailWidth} X {s.DetailWidth}") :
+            F($"{s.DetailWidth} X {s.DetailWidth} X {s.DetailHeight}"));
         Row("DETAIL LOADED / TARGET", F($"{s.Resident:N0} / {s.Target:N0}"));
         Row("DETAIL DRAWN / SELECTED", F($"{s.Submission.Chunks:N0} / {s.SelectedChunks:N0}"));
         Row("LOD DRAWN / SELECTED", F($"{s.Submission.Tiles:N0} / {s.SelectedTiles:N0}"));
@@ -107,11 +108,17 @@ internal sealed class EngineProfiler
 internal readonly record struct ProfilerState(int DetailWidth, int Resident, int Target, int SelectedChunks,
     int SelectedTiles, TerrainSubmission Submission, uint DrawCalls, int Missing, int GenerationJobs, int Dirty,
     int MeshJobs, int ResidentTiles, int LodJobs, int ReadyUploads, int Uploaded, ulong DeviceLocal, TerrainRenderMode Mode,
-    double AllocatedPerSecond = 0, int Collections = 0)
+    double AllocatedPerSecond = 0, int Collections = 0, int DetailHeight = 0)
 {
     public static ProfilerState Read(Terrain terrain, TerrainStreamer? streamer, LodStreamer? lod,
-        VulkanRenderer renderer, DrawTiming timing)
+        VulkanRenderer renderer, DrawTiming timing, SectionStreamer? sections = null)
     {
+        if (sections != null)
+            return new(sections.HorizontalRadius * 2 + 1, terrain.ResidentSections, sections.TargetCount,
+                sections.DrawList.Sections!.Count, 0, renderer.ProfileSubmission, timing.Terrain.DrawCalls,
+                sections.TargetCount - terrain.ResidentSections, sections.GenerationJobs, sections.DirtyCount,
+                sections.MeshJobs, 0, 0, sections.ReadyUploads, timing.UploadedMeshes, renderer.DeviceLocalBytes, renderer.TerrainMode,
+                DetailHeight: sections.VerticalRadius * 2 + 1);
         int resident = terrain.LoadedCount;
         int target = streamer?.ResidentLimit ?? resident;
         int width = streamer != null ? streamer.DetailRadius * 2 + 1 : 6;

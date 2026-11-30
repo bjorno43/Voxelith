@@ -81,6 +81,18 @@ Meet de afzonderlijke Alpine-route met `dotnet run -c Release -- --alpine-benchm
 
 `--section-smoke` controleert getekende sectiegrenzen, negatieve coördinaten, opslagtoestanden, de dichte voxelreferentie en het verwerpen van achterhaalde workerresultaten. De profilerbenchmark rapporteert bij het begin en einde de residente sectietoestanden, voxelpayload en de payload van de residente sleutels en waarden. Dictionary-overhead, arrayheaders en tijdelijke workersnapshots vallen buiten deze cijfers. Meshpayload wordt apart gerapporteerd.
 
+### Onafhankelijke verticale streaming
+
+Start `vertical` bij een zwevend platform op Y = 320. De testwereld loopt van Y = −1024 tot 3072 (exclusief) en bevat bergtoppen boven Y = 220, overhangen, diepe grotten en zwevende platforms.
+
+~~~powershell
+dotnet run -c Release -- --world saves/vertical.json --generator vertical --detail-radius 3 --vertical-radius 3
+~~~
+
+Het standaardvenster is 7 × 7 × 7 secties. Gebruik F6/F7 voor XZ (radius 0–16) en F9/F10 voor Y (radius 1–8). Bij Hills, Flat en Alpine activeert `--vertical-radius` de sectiemodus optioneel. Zonder die vlag gebruiken zij het kolomvenster met quadtree-LOD.
+
+De sectiemodus toont detail binnen het gekozen venster. Een raycast stopt bij onbekende data. De mesher laat een grensvlak achterwege zolang de buurdata onbekend is. Dat kan open randen geven, vooral tijdens snelle beweging. Grove dekking buiten het venster volgt met de volumetrische LOD in fase 4.
+
 ## Werelden opslaan
 
 `dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.
@@ -92,7 +104,7 @@ dotnet run -- --world saves/flat.json --generator flat
 dotnet run -- --world saves/flat.json
 ~~~
 
-Het versiegebonden JSON-bestand bevat de seed, generator-ID en -versie, chunkafmetingen en alleen gewijzigde voxels. Een verwijderde voxel staat als lucht in de wijzigingen. Laden past die wijzigingen toe voordat de eerste mesh wordt gebouwd. Er kan één schrijfsessie per save openstaan. De benchmarks en grafische smoketests gebruiken tijdelijke werelden in geheugen.
+Het versiegebonden JSON-bestand bevat de seed, generator-ID en -versie, afmetingen en alleen gewijzigde voxels. Een verwijderde voxel staat als lucht in de wijzigingen. Laden past die wijzigingen toe voordat de eerste mesh wordt gebouwd. Er kan één schrijfsessie per save openstaan. In `vertical` schrijft de engine v2 met expliciete Y-grenzen en XYZ-sectieadressen. Bestaande v1-saves blijven leesbaar en Hills, Flat en Alpine blijven v1 schrijven, ook wanneer ze optioneel per sectie streamen. [Savecontract v1 en v2](docs/vertical-streaming.md#savecontract)
 
 ## Smoke test
 
@@ -130,6 +142,16 @@ De savesmoketest gebruikt afzonderlijke processen en tijdelijke bestanden onder 
 ~~~powershell
 dotnet run -c Release -- --save-smoke
 ~~~
+
+`--vertical-smoke` controleert determinisme, snelle XYZ-bewegingen, hysteresis, verticale grensedits, workerrevisies, unload/reload en v2-saveherstel. De benchmark draait een vaste route met vier gemeten edits en een horizontale, verticale en diagonale vlucht.
+
+~~~powershell
+dotnet run -c Release -- --vertical-smoke
+dotnet run -c Release -- --vertical-benchmark
+dotnet run -c Release -- --vertical-benchmark tall
+~~~
+
+[Technische details en metingen](docs/vertical-streaming.md)
 
 ## Benchmark
 

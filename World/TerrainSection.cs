@@ -33,6 +33,7 @@ internal readonly struct SectionData
     private readonly Material uniform;
     public SectionState State { get; }
     public static SectionData Empty => new(VoxelMaterial.Air);
+    public static SectionData Filled(Material material) => new(material);
 
     private SectionData(Material material)
     {
@@ -66,16 +67,21 @@ internal readonly record struct SectionNeighborhood(SectionData Center, SectionD
 {
     private const int Size = Terrain.ChunkSize;
     public int Layers => Size;
-    public bool IsSolid(int x, int y, int z) => MaterialOnFace(x, y, z, 0) != VoxelMaterial.Air;
+    public bool HideUnknownFaces { get; init; }
 
-    // A missing horizontal neighbor exposes the loaded edge, as in the legacy detail window.
-    // The streamer remeshes that edge when the neighbor arrives or leaves.
-    public Material MaterialOnFace(int x, int y, int z, int direction)
+    public bool IsSolid(int x, int y, int z)
     {
-        var data = x < 0 ? West : x >= Size ? East : y < 0 ? Below :
-            y >= Size ? Above : z < 0 ? North : z >= Size ? South : Center;
-        return data.Get(Terrain.Offset(x, SectionCoord.Local(y), z));
+        var data = SectionAt(x, y, z);
+        // In the section window a face is emitted only against known air.
+        return (HideUnknownFaces && data.State == SectionState.Unknown) ||
+            data.Get(Terrain.Offset(x, SectionCoord.Local(y), z)) != VoxelMaterial.Air;
     }
+
+    public Material MaterialOnFace(int x, int y, int z, int direction) =>
+        SectionAt(x, y, z).Get(Terrain.Offset(x, SectionCoord.Local(y), z));
+
+    private SectionData SectionAt(int x, int y, int z) => x < 0 ? West : x >= Size ? East : y < 0 ? Below :
+        y >= Size ? Above : z < 0 ? North : z >= Size ? South : Center;
 }
 
 internal static class DetailColumnMesh

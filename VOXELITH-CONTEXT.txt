@@ -45,8 +45,8 @@ cullingmodus, presentatiemodus, cap en resolutie.
 
 GIT EN SECTIEMIGRATIE
 
-Branch codex/vertical-sections. Fase 2 eindigde op 623677d. De afzonderlijke
-afsluitreparatie volgt daarop als checkpoint "Fix Vulkan window shutdown order".
+Branch codex/vertical-sections. Fase 2 eindigde op 623677d. Checkpoint 180192b
+bevat de afsluitreparatie. Fase 3 volgt als "Phase 3: stream independent vertical sections".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -58,9 +58,8 @@ afsluitreparatie volgt daarop als checkpoint "Fix Vulkan window shutdown order".
            edits worden verworpen. V1-offsets en expliciete luchtbewerkingen
            blijven verliesloos over verticale grenzen.
 
-De demo laadt en publiceert nog het volledige verticale detailbereik per
-XZ-kolom. De gebruiker heeft fase 1 en 2 beoordeeld en wilde de architectuur
-daarna verder uitbouwen. De test met 103 × 103 Hills liet een daling van
+Bij de fase 2-meting laadde en publiceerde de demo het volledige verticale
+detailbereik per XZ-kolom. De test met 103 × 103 Hills liet een daling van
 124,32 naar 65,45 MiB aan residente voxelpayload zien. Vlucht-p99 bleef rond
 10 ms en de piek in meshpayload rond 269 MiB. De hoofdthreadallocaties
 stegen van 5.899 naar 8.432 bytes per vluchtframe. Bij een herhaalde Alpine-
@@ -88,16 +87,23 @@ drie processen met de reparatie normaal af. De precieze oorzaak van die
 Windows-exitcode blijft onbewezen. Het diagnoseverslag houdt die conclusie
 apart van de bevestigde en verholpen GLFW-afsluitfout.
 
-VOLGENDE GEPLANDE ENGINEFASES
+FASE 3 EN DE VOLGENDE ENGINEFASE
 
-Fase 3 is nog niet gestart. Het plan is onafhankelijke verticale streaming
-binnen de bestaande XZ-quadtree.
-Gebruik een begrensd verticaal venster met hysteresis en werkbudgetten. Maak
-de betekenis van een onbekende sectie expliciet bij queries en meshing.
-Voeg een deterministische testwereld toe met hoge bergen, diepe grotten,
-negatieve Y en zwevende volumes. Meet voxelpayload, sectiemetadata en
-meshgeheugen afzonderlijk. Leg een eventuele v2-savemigratie vast voordat
-werelden buiten de v1-grenzen worden opgeslagen.
+Fase 3 is afgerond. Generator vertical levert hoge bergen, diepe grotten,
+negatieve Y, overhangen en zwevende platforms binnen [-1024, 3072). Het
+sectievenster heeft een aparte XZ- en Y-radius, met hysteresis van twee
+voxels op Y. Voer --vertical-smoke uit voor het gedrag aan verticale grenzen,
+snelle beweging, burenrevisies, determinisme en v2-saveherstel. De Vulkan-route
+rapporteert afzonderlijke metingen voor voxeldata, sectiemetadata en meshes
+bij 4.096 en 65.536 voxels wereldhoogte.
+
+In sectiemodus stopt de editray bij onbekende data en blijven grensvlakken
+zonder bekende lucht achterwege. Voxelresidentie, publicatierevisie en
+renderbare meshes worden afzonderlijk gevolgd. Sectiemodus heeft voorlopig
+geen grove dekking buiten zijn venster. Hills, Flat en Alpine houden
+standaard kolomstreaming met de bestaande XZ-quadtree en behouden hun
+v1-saves. v2 gebruikt absolute Y-grenzen, XYZ-sectieadressen en lokale
+voxelindices. Zie docs/vertical-streaming.md voor het schema en de metingen.
 
 Fase 4 voegt verticale volumes en driedimensionale dekkingspublicatie toe
 aan de quadtree. Houd oudergeometrie zichtbaar tot de vervangende dekking
@@ -113,6 +119,7 @@ WAAR WAT STAAT
                                                        bediening en tests.
   ROADMAP.md                                           Ontwerp en fasering.
   docs/benchmarks/2026-11-30-vertical-sections/README.md Sectievergelijking.
+  docs/vertical-streaming.md                           Fase 3, v2 en metingen.
   docs/benchmarks/                                     Oudere referenties.
   artifacts/benchmarks/                                Ruwe traces en logs.
   docs/vulkan-shutdown-diagnostics.md                   Afsluitreparatie en

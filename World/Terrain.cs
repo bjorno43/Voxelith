@@ -25,28 +25,22 @@ internal sealed class Terrain
     public int WorldHeight => Bounds.MaxYExclusive - Bounds.MinY;
     private readonly Dictionary<SectionCoord, SectionData> sections = [];
     private readonly HashSet<ChunkCoord> columns = [];
-    private readonly Dictionary<ChunkCoord, Dictionary<(int SectionY, int Index), Material>> edits = [];
+    private readonly Dictionary<ChunkCoord, Dictionary<int, Dictionary<int, Material>>> edits = [];
     private readonly ISectionGenerator generator;
     private readonly bool retainUnloadedEdits;
 
     public Terrain(ITerrainGenerator generator, bool retainUnloadedEdits = false, ChunkEdits[]? savedEdits = null)
         : this(new LegacySectionGenerator(generator), retainUnloadedEdits)
     {
-        if (generator.Height is < 1 or > MaxHeight)
-            throw new ArgumentOutOfRangeException(nameof(generator), "World height must be between 1 and 64.");
         if (savedEdits != null)
-            foreach (var chunk in savedEdits)
-            {
-                var changes = new Dictionary<(int, int), Material>(chunk.Voxels.Length);
-                foreach (var edit in chunk.Voxels)
-                    changes.Add(edit.SectionAddress, edit.Material);
-                edits.Add(chunk.Coord, changes);
-            }
+            RestoreEdits(savedEdits);
     }
 
     public Terrain(ISectionGenerator generator, bool retainUnloadedEdits = false)
     {
         Bounds = generator.Bounds;
+        if (generator is LegacySectionGenerator && Bounds.MaxYExclusive is < 1 or > MaxHeight)
+            throw new ArgumentOutOfRangeException(nameof(generator), "World height must be between 1 and 64.");
         if (Bounds.MinY >= Bounds.MaxYExclusive || (long)Bounds.MaxYExclusive - Bounds.MinY > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(generator), "Invalid vertical world bounds.");
         this.generator = generator;
@@ -54,7 +48,9 @@ internal sealed class Terrain
     }
 
     public long EditRevision { get; private set; }
+    public bool RequiresSectionStreaming => generator is not LegacySectionGenerator;
     public int LoadedCount => columns.Count;
+    public int ResidentSections => sections.Count;
     public bool IsLoaded(ChunkCoord coord) => columns.Contains(coord);
 
     public SectionStorageMetrics MeasureSectionStorage()
@@ -103,22 +99,8 @@ internal sealed class Terrain
         return result;
     }
 
-    public SectionData GenerateSection(SectionCoord coord)
-    {
-        if (!IntersectsWorld(coord))
-            return SectionData.Empty;
-        var cells = new Material[SectionData.Volume];
-        var origin = coord.Origin;
-        for (int y = 0; y < ChunkSize; y++)
-        {
-            if (!Bounds.Contains(origin.Y + y))
-                continue;
-            for (int z = 0; z < ChunkSize; z++)
-            for (int x = 0; x < ChunkSize; x++)
-                cells[Offset(x, y, z)] = generator.Sample(origin + new Cell(x, y, z));
-        }
-        return SectionData.TakeOwnership(cells);
-    }
+    public SectionData GenerateSection(SectionCoord coord) =>
+        IntersectsWorld(coord) ? generator.GenerateSection(coord) : SectionData.Empty;
 
     public void Load(ChunkCoord coord, SectionData[] generated)
     {
@@ -133,32 +115,25 @@ internal sealed class Terrain
     {
         if (!IntersectsWorld(coord) || generated.State == SectionState.Unknown)
             throw new ArgumentException("Expected generated data for a section inside the world.", nameof(generated));
-        if (edits.TryGetValue(coord.Column, out var changes))
+        if (edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes))
         {
-            Material[]? copy = null;
-            foreach (var ((sectionY, index), material) in changes)
-            {
-                if (sectionY != coord.Y)
-                    continue;
-                if (copy == null)
-                {
-                    copy = new Material[SectionData.Volume];
-                    for (int i = 0; i < copy.Length; i++)
-                        copy[i] = generated.Get(i);
-                }
+            var copy = new Material[SectionData.Volume];
+            for (int i = 0; i < copy.Length; i++)
+                copy[i] = generated.Get(i);
+            foreach (var (index, material) in changes)
                 copy[index] = material;
-            }
-            if (copy != null)
-                generated = SectionData.TakeOwnership(copy);
+            generated = SectionData.TakeOwnership(copy);
         }
         sections.Add(coord, generated);
     }
 
-    private bool IntersectsWorld(SectionCoord coord) =>
+    public bool IntersectsWorld(SectionCoord coord) =>
         coord.Y >= Bounds.FirstSectionY && coord.Y <= Bounds.LastSectionY;
 
     public SectionData GetSection(SectionCoord coord) =>
         IntersectsWorld(coord) ? sections.GetValueOrDefault(coord) : SectionData.Empty;
+
+    public bool IsResident(SectionCoord coord) => sections.ContainsKey(coord);
 
     public SectionNeighborhood SnapshotSection(SectionCoord coord) => new(GetSection(coord),
         GetSection(coord.Offset(new(-1, 0, 0))), GetSection(coord.Offset(new(1, 0, 0))),
@@ -258,22 +233,58 @@ internal sealed class Terrain
         return snapshot.ToArray();
     }
 
-    private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<(int SectionY, int Index), Material> changes) =>
-        new(coord.X, coord.Z, changes.Select(voxel =>
-            VoxelEdit.FromSectionAddress(voxel.Key.SectionY, voxel.Key.Index, voxel.Value)).ToArray());
+    private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<int, Dictionary<int, Material>> changes) =>
+        new(coord.X, coord.Z, changes.SelectMany(layer => layer.Value.Select(voxel =>
+            VoxelEdit.FromSectionAddress(layer.Key, voxel.Key, voxel.Value))).ToArray());
+
+    public SectionEdits[] CopySectionEdits() => edits.OrderBy(column => column.Key.X).ThenBy(column => column.Key.Z)
+        .SelectMany(column => column.Value.OrderBy(layer => layer.Key)
+            .Select(layer => new SectionEdits(column.Key.X, layer.Key, column.Key.Z, layer.Value.OrderBy(voxel => voxel.Key)
+                .Select(voxel => new SectionVoxelEdit(voxel.Key, voxel.Value)).ToArray()))).ToArray();
+
+    public void RestoreEdits(ChunkEdits[] chunks)
+    {
+        foreach (var chunk in chunks)
+        foreach (var voxel in chunk.Voxels)
+        {
+            var (y, index) = voxel.SectionAddress;
+            EditMap(new(chunk.X, y, chunk.Z)).Add(index, voxel.Material);
+        }
+    }
+
+    public void RestoreEdits(SectionEdits[] savedSections)
+    {
+        foreach (var section in savedSections)
+        {
+            var map = EditMap(section.Coord);
+            foreach (var voxel in section.Voxels)
+                map.Add(voxel.Index, voxel.Material);
+        }
+    }
+
+    private Dictionary<int, Material> EditMap(SectionCoord coord)
+    {
+        if (!edits.TryGetValue(coord.Column, out var vertical))
+            edits.Add(coord.Column, vertical = []);
+        if (!vertical.TryGetValue(coord.Y, out var changes))
+            vertical.Add(coord.Y, changes = []);
+        return changes;
+    }
 
     private void RememberEdit(SectionCoord coord, Cell cell, int index, Material material)
     {
-        var key = (coord.Y, index);
         if (generator.Sample(cell) == material)
         {
-            if (edits.TryGetValue(coord.Column, out var changes) && changes.Remove(key) && changes.Count == 0)
-                edits.Remove(coord.Column);
+            if (edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes) &&
+                changes.Remove(index) && changes.Count == 0)
+            {
+                vertical.Remove(coord.Y);
+                if (vertical.Count == 0)
+                    edits.Remove(coord.Column);
+            }
             return;
         }
-        if (!edits.TryGetValue(coord.Column, out var chunkEdits))
-            edits.Add(coord.Column, chunkEdits = []);
-        chunkEdits[key] = material;
+        EditMap(coord)[index] = material;
     }
 
     private LegacySectionGenerator RequireLegacyGenerator() => generator as LegacySectionGenerator
@@ -282,7 +293,7 @@ internal sealed class Terrain
     internal GeneratedColumn SampleColumn(int x, int z) => RequireLegacyGenerator().SampleColumn(x, z);
     internal int GeneratedHeight(int x, int z) => 63 - BitOperations.LeadingZeroCount(SampleColumn(x, z).Solid);
 
-    public (Cell Hit, Cell? Previous)? Cast(Vector3 origin, Vector3 direction, float reach)
+    public (Cell Hit, Cell? Previous)? Cast(Vector3 origin, Vector3 direction, float reach, bool stopAtUnknown = false)
     {
         var cell = new Cell((int)MathF.Floor(origin.X), (int)MathF.Floor(origin.Y), (int)MathF.Floor(origin.Z));
         int x = Math.Sign(direction.X), y = Math.Sign(direction.Y), z = Math.Sign(direction.Z);
@@ -296,7 +307,9 @@ internal sealed class Terrain
         float distance = 0;
         while (distance <= reach)
         {
-            if (Get(cell) != VoxelMaterial.Air)
+            if (!TryGet(cell, out var material) && stopAtUnknown)
+                return null;
+            if (material != VoxelMaterial.Air)
                 return (cell, previous);
             previous = cell;
             if (next.X <= next.Y && next.X <= next.Z)

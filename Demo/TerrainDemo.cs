@@ -25,9 +25,11 @@ internal sealed class TerrainDemo : IDisposable
     private readonly ProfilerBenchmark? profilerBenchmark;
     private readonly TerrainRenderMode terrainMode;
     private readonly int initialDetailRadius;
+    private readonly int? initialVerticalRadius;
     private readonly StreamingStage streamingStage;
     private readonly StreamingPump streamingPump = new();
     private TerrainStreamer? streamer;
+    private SectionStreamer? sections;
     private LodStreamer? lod;
     private VulkanRenderer? renderer;
     private IInputContext? input;
@@ -59,7 +61,8 @@ internal sealed class TerrainDemo : IDisposable
 
     public TerrainDemo(IWindow window, int seed, bool smoke, bool streamSmoke, BenchmarkRun? benchmark,
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
-        TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage)
+        TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
+        int? initialVerticalRadius = null)
     {
         this.window = window;
         this.smoke = smoke;
@@ -72,6 +75,7 @@ internal sealed class TerrainDemo : IDisposable
         this.streamingStage = streamingStage;
         this.terrainMode = terrainMode;
         this.initialDetailRadius = initialDetailRadius;
+        this.initialVerticalRadius = initialVerticalRadius;
         settings = session != null ? AppSettings.Load() : new AppSettings();
 
         if (smoke || benchmark != null)
@@ -82,7 +86,12 @@ internal sealed class TerrainDemo : IDisposable
             terrain = session?.Terrain ?? new Terrain(DemoWorlds.Generators.Create(new WorldDefinition(seed, generator, 1)),
                 retainUnloadedEdits: true);
         }
-        if (session?.Definition.GeneratorId == DemoWorlds.Alpine)
+        if (session?.Definition.GeneratorId == DemoWorlds.Vertical)
+        {
+            position = VerticalTerrain.Spawn;
+            pitch = -.2f;
+        }
+        else if (session?.Definition.GeneratorId == DemoWorlds.Alpine)
         {
             position = DemoWorlds.AlpineSpawn;
             yaw = -.18f;
@@ -155,7 +164,12 @@ internal sealed class TerrainDemo : IDisposable
             profilerStorage = new EngineProfiler();
             captureStorage = new ProfilerCapture();
         }
-        if (building == null)
+        if (initialVerticalRadius is int verticalRadius)
+        {
+            sections = new SectionStreamer(terrain!, renderer.SetSectionMesh);
+            sections.SetRadii(initialDetailRadius, verticalRadius);
+        }
+        else if (building == null)
         {
             if (session != null || lodBenchmark != null || profilerBenchmark != null)
                 lod = new LodStreamer(terrain!, PublishLodMesh, lodBenchmark == null ? null : lodBenchmark.Built,
@@ -225,9 +239,13 @@ internal sealed class TerrainDemo : IDisposable
         session?.Update();
         if (profilerCapture?.Complete == true)
             FinishProfilerCapture();
-        if (streamingStage == StreamingStage.Batched && streamer != null && lod != null &&
-            window.FramebufferSize.X > 0 && window.FramebufferSize.Y > 0)
-            streamingPump.Update(position, streamer, lod, renderer!, profilerCapture != null, profiler != null || profilerCapture != null);
+        if (window.FramebufferSize.X > 0 && window.FramebufferSize.Y > 0)
+        {
+            if (sections != null)
+                streamingPump.Update(position, sections, renderer!, profilerCapture != null, profiler != null || profilerCapture != null);
+            else if (streamingStage == StreamingStage.Batched && streamer != null && lod != null)
+                streamingPump.Update(position, streamer, lod, renderer!, profilerCapture != null, profiler != null || profilerCapture != null);
+        }
         if (!captured || keyboard == null)
             return;
 
@@ -304,21 +322,21 @@ internal sealed class TerrainDemo : IDisposable
             else
                 lod.RefreshCut(ref phases);
         }
-        else
+        else if (sections == null)
         {
             RebuildDirtyMeshes();
         }
         var viewProjection = ViewProjection(position, position + Forward);
         double sceneCpu = profile ? Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds + batch.Workload.Ms : 0;
         settingsMenu?.Update(settings.VSync, settingsSaveError, renderer!.UncappedPresentAvailable);
-        if (!renderer!.Draw(viewProjection, out var timing, lod?.DrawList,
+        if (!renderer!.Draw(viewProjection, out var timing, sections?.DrawList ?? lod?.DrawList,
                 settingsMenu?.Canvas ?? activeProfiler?.Canvas, profile, ref phases) || terrain == null)
             return;
 
         if (profile)
         {
             var phase = phases.Start();
-            var state = ProfilerState.Read(terrain, streamer, lod, renderer, timing);
+            var state = ProfilerState.Read(terrain, streamer, lod, renderer, timing, sections);
             phases.StateSample.End(phase);
             double mainCpu = sceneCpu + timing.UploadMs + timing.RecordAndSubmitMs;
             if (activeProfiler != null)
@@ -352,10 +370,13 @@ internal sealed class TerrainDemo : IDisposable
         if (titleElapsed >= .5)
         {
             string controls = captured ? "Esc releases mouse" : "Click to fly";
-            if (session != null && streamer != null)
+            if (session != null)
             {
-                int width = streamer.DetailRadius * 2 + 1;
-                controls += $" | Detail {width}x{width} (F6/F7) | F2 settings | F3 profiler";
+                int width = (sections?.HorizontalRadius ?? streamer!.DetailRadius) * 2 + 1;
+                controls += $" | Detail {width}x{width} (F6/F7)";
+                if (sections != null)
+                    controls += $" | Y {sections.VerticalRadius * 2 + 1} (F9/F10)";
+                controls += " | F2 settings | F3 profiler";
                 controls += profilerCapture != null ? $" | REC {profilerCapture.SecondsRemaining}s (F4 stop)" :
                     captureExport?.IsCompleted == false ? " | Saving capture" : " | F4 capture";
             }
@@ -503,6 +524,15 @@ internal sealed class TerrainDemo : IDisposable
             int change = key == Key.F6 ? -1 : 1;
             streamer.SetDetailRadius(Math.Clamp(streamer.DetailRadius + change, 0, TerrainStreamer.MaxRadius));
         }
+        if (sections != null)
+        {
+            if (key is Key.F6 or Key.F7)
+                sections.SetRadii(Math.Clamp(sections.HorizontalRadius + (key == Key.F6 ? -1 : 1), 0,
+                    SectionStreamer.MaxHorizontalRadius), sections.VerticalRadius);
+            if (key is Key.F9 or Key.F10)
+                sections.SetRadii(sections.HorizontalRadius, Math.Clamp(sections.VerticalRadius + (key == Key.F9 ? -1 : 1),
+                    1, SectionStreamer.MaxVerticalRadius));
+        }
     }
 
     private void CloseSettings()
@@ -576,7 +606,7 @@ internal sealed class TerrainDemo : IDisposable
             return;
         }
 
-        var target = terrain?.Cast(position, Forward, 18);
+        var target = terrain?.Cast(position, Forward, 18, stopAtUnknown: sections != null);
         if (target is not { } hit)
             return;
         if (button == MouseButton.Left)
@@ -590,6 +620,11 @@ internal sealed class TerrainDemo : IDisposable
 
     private void Edit(Cell cell, Material material)
     {
+        if (sections != null)
+        {
+            sections.Edit(cell, material);
+            return;
+        }
         if (streamer != null)
         {
             streamer.Edit(cell, material);
@@ -618,6 +653,7 @@ internal sealed class TerrainDemo : IDisposable
         input?.Dispose();
         lod?.Dispose();
         streamer?.Dispose();
+        sections?.Dispose();
         renderer?.Dispose();
     }
 }

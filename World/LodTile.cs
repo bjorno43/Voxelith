@@ -1,6 +1,9 @@
 namespace Voxelith.World;
 
-internal readonly record struct LodDrawList(HashSet<ChunkCoord> Chunks, List<LodTile> Tiles);
+internal readonly record struct LodDrawList(HashSet<ChunkCoord> Chunks, List<LodTile> Tiles)
+{
+    public HashSet<SectionCoord>? Sections { get; init; }
+}
 
 internal readonly record struct LodTile(int Level, int X, int Z)
 {

@@ -15,12 +15,12 @@ internal sealed class WorldSession : IDisposable
     public string Path => store.Path;
     public string? SaveError { get; private set; }
 
-    private WorldSession(WorldSaveStore store, WorldDefinition definition, ITerrainGenerator generator, WorldSave? save)
+    private WorldSession(WorldSaveStore store, WorldDefinition definition, Terrain terrain, bool fromSave)
     {
         this.store = store;
         Definition = definition;
-        Terrain = new Terrain(generator, retainUnloadedEdits: true, save?.Chunks);
-        savedRevision = save == null ? -1 : Terrain.EditRevision;
+        Terrain = terrain;
+        savedRevision = fromSave ? Terrain.EditRevision : -1;
     }
 
     public static WorldSession Open(string path, WorldDefinition fallback, string? requestedGenerator,
@@ -33,11 +33,9 @@ internal sealed class WorldSession : IDisposable
             if (save != null && requestedGenerator != null && requestedGenerator != save.World.GeneratorId)
                 throw new InvalidDataException($"This world uses generator '{save.World.GeneratorId}'.");
             var definition = save?.World ?? fallback;
-            var generator = generators.Create(definition);
-            if (save != null && (save.ChunkHeight != generator.Height ||
-                save.Chunks.Any(chunk => chunk.Voxels.Any(voxel => !materials.Contains(voxel.Material)))))
-                throw new InvalidDataException("The save uses a different world height or contains an unregistered material.");
-            return new WorldSession(store, definition, generator, save);
+            var terrain = new Terrain(generators.CreateSections(definition), retainUnloadedEdits: true);
+            save?.Restore(terrain, materials);
+            return new WorldSession(store, definition, terrain, save != null);
         }
         catch
         {
@@ -77,7 +75,8 @@ internal sealed class WorldSession : IDisposable
 
     private void StartSave()
     {
-        var snapshot = WorldSave.Capture(Definition, Terrain);
+        IWorldSnapshot snapshot = Terrain.RequiresSectionStreaming ? SectionWorldSave.Capture(Definition, Terrain) :
+            WorldSave.Capture(Definition, Terrain);
         writingRevision = Terrain.EditRevision;
         saveAfter = Environment.TickCount64 + AutosaveIntervalMs;
         saving = Task.Run(() => store.Save(snapshot));

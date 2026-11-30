@@ -12,18 +12,48 @@ internal interface ITerrainGenerator
     GeneratedColumn SampleColumn(int x, int z);
 }
 
-// Section-native generators are usable by detail storage without the legacy LOD or v1 save path.
 internal interface ISectionGenerator
 {
     WorldBounds Bounds { get; }
     Material Sample(Cell cell);
+
+    SectionData GenerateSection(SectionCoord coord)
+    {
+        var cells = new Material[SectionData.Volume];
+        var origin = coord.Origin;
+        for (int y = 0; y < Terrain.ChunkSize; y++)
+        {
+            if (!Bounds.Contains(origin.Y + y))
+                continue;
+            for (int z = 0; z < Terrain.ChunkSize; z++)
+            for (int x = 0; x < Terrain.ChunkSize; x++)
+                cells[Terrain.Offset(x, y, z)] = Sample(origin + new Cell(x, y, z));
+        }
+        return SectionData.TakeOwnership(cells);
+    }
 }
 
 internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISectionGenerator
 {
+    public ITerrainGenerator Generator => generator;
     public WorldBounds Bounds => new(0, generator.Height);
     public GeneratedColumn SampleColumn(int x, int z) => generator.SampleColumn(x, z);
     public Material Sample(Cell cell) => SampleColumn(cell.X, cell.Z).At(cell.Y);
+
+    public SectionData GenerateSection(SectionCoord coord)
+    {
+        var origin = coord.Origin;
+        var cells = new Material[SectionData.Volume];
+        int layers = Math.Min(Terrain.ChunkSize, generator.Height - origin.Y);
+        for (int z = 0; z < Terrain.ChunkSize; z++)
+        for (int x = 0; x < Terrain.ChunkSize; x++)
+        {
+            var column = SampleColumn(origin.X + x, origin.Z + z);
+            for (int y = 0; y < layers; y++)
+                cells[Terrain.Offset(x, y, z)] = column.At(origin.Y + y);
+        }
+        return SectionData.TakeOwnership(cells);
+    }
 
     public SectionData[] Generate(ChunkCoord coord)
     {
@@ -93,15 +123,22 @@ internal readonly record struct WorldDefinition(int Seed, string GeneratorId, in
 
 internal sealed class GeneratorRegistry
 {
-    private readonly Dictionary<(string Id, int Version), Func<int, ITerrainGenerator>> factories = [];
+    private readonly Dictionary<(string Id, int Version), Func<int, ISectionGenerator>> factories = [];
 
     public GeneratorRegistry Register(string id, int version, Func<int, ITerrainGenerator> factory)
+        => RegisterSections(id, version, seed => new LegacySectionGenerator(factory(seed)));
+
+    public GeneratorRegistry RegisterSections(string id, int version, Func<int, ISectionGenerator> factory)
     {
         factories.Add((id, version), factory);
         return this;
     }
 
     public ITerrainGenerator Create(WorldDefinition definition) =>
+        CreateSections(definition) is LegacySectionGenerator legacy ? legacy.Generator
+            : throw new InvalidOperationException("This generator requires section streaming.");
+
+    public ISectionGenerator CreateSections(WorldDefinition definition) =>
         factories.TryGetValue((definition.GeneratorId, definition.GeneratorVersion), out var factory)
             ? factory(definition.Seed)
             : throw new InvalidDataException($"Unsupported terrain generator '{definition.GeneratorId}' version {definition.GeneratorVersion}.");

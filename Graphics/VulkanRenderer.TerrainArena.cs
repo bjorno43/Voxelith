@@ -291,9 +291,12 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void PrepareTerrain(LodDrawList cut, Matrix4x4 viewProjection, ref FramePhases phases)
     {
-        EnsureCandidateCapacity(cut.Chunks.Count + cut.Tiles.Count, ref phases);
+        EnsureCandidateCapacity(cut.Chunks.Count + cut.Tiles.Count + (cut.Sections?.Count ?? 0), ref phases);
         frustum = TerrainFrustum.From(viewProjection);
         candidateCount = 0;
+        if (cut.Sections is { } sections)
+            foreach (var section in sections)
+                AddCandidate(MeshKey.Section(section));
         foreach (var coord in cut.Chunks)
             AddCandidate(MeshKey.Fine(coord));
         foreach (var tile in cut.Tiles)
@@ -304,14 +307,14 @@ internal sealed unsafe partial class VulkanRenderer
     {
         if (!meshes.TryGetValue(key, out var mesh))
             return;
-        var origin = key.Origin.Origin;
+        var origin = key.Position;
         int size = Terrain.ChunkSize << Math.Max(0, key.Level);
         var tile = LodTile.At(key.Origin, Math.Max(0, key.Level));
         ((TerrainCandidate*)candidates.Address)[++candidateCount] = new TerrainCandidate
         {
             Origin = origin,
-            Min = new Vector4(origin.X, tile.BottomY(terrainHeight), origin.Z, 0),
-            Max = new Vector4(origin.X + size, tile.TopY(terrainHeight), origin.Z + size, 0),
+            Min = new Vector4(origin.X, key.IsSection ? origin.Y : tile.BottomY(terrainHeight), origin.Z, 0),
+            Max = new Vector4(origin.X + size, key.IsSection ? origin.Y + size : tile.TopY(terrainHeight), origin.Z + size, 0),
             VertexCount = mesh.VertexCount,
             FirstVertex = mesh.FirstVertex,
             Coarse = key.Level >= 0 ? 1u : 0u

@@ -408,6 +408,10 @@ internal sealed unsafe partial class VulkanRenderer
         }
         else if (terrainCut is { } cut)
         {
+            if (cut.Sections is { } sections)
+                foreach (var section in sections)
+                    if (meshes.TryGetValue(MeshKey.Section(section), out var sectionMesh))
+                        DrawMesh(sectionMesh, section.Origin);
             foreach (var coord in cut.Chunks)
                 if (meshes.TryGetValue(MeshKey.Fine(coord), out var mesh))
                     DrawMesh(mesh, coord.Origin);
@@ -418,7 +422,7 @@ internal sealed unsafe partial class VulkanRenderer
         else
         {
             foreach (var (key, mesh) in meshes)
-                DrawMesh(mesh, key.Origin.Origin);
+                DrawMesh(mesh, key.Position);
         }
         if (measure)
             terrainCpu += Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds;
