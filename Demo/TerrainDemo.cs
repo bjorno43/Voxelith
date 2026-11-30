@@ -120,7 +120,7 @@ internal sealed class TerrainDemo : IDisposable
         long start = Stopwatch.GetTimestamp();
         var world = new Terrain(generator);
         var coords = new ChunkCoord[side * side];
-        var data = new Material[coords.Length][];
+        var data = new SectionData[coords.Length][];
         Parallel.For(0, coords.Length, index =>
         {
             var coord = new ChunkCoord(index % side, index / side);
@@ -135,7 +135,7 @@ internal sealed class TerrainDemo : IDisposable
         Parallel.For(0, meshes.Length, index =>
         {
             var coord = coords[index];
-            meshes[index] = (coord, Mesher.Build(world.Snapshot(coord)));
+            meshes[index] = (coord, world.BuildMesh(coord));
         });
         return new InitialTerrain(world, meshes, Stopwatch.GetElapsedTime(start, generated).TotalMilliseconds,
             Stopwatch.GetElapsedTime(generated).TotalMilliseconds);
@@ -379,7 +379,7 @@ internal sealed class TerrainDemo : IDisposable
     private void RebuildDirtyMeshes()
     {
         foreach (var coord in dirty)
-            renderer!.SetMesh(coord, Mesher.Build(terrain!.Snapshot(coord)));
+            renderer!.SetMesh(coord, terrain!.BuildMesh(coord));
         dirty.Clear();
     }
 
@@ -438,7 +438,7 @@ internal sealed class TerrainDemo : IDisposable
             if (!dirty.SetEquals([.. neighbors, new(1, 1)]) || terrain.Get(cell) != VoxelMaterial.Air)
                 throw new InvalidOperationException("Chunk corner edit did not invalidate its two neighbors.");
             foreach (var coord in dirty)
-                MeshingSmoke.CheckCoverage(terrain.Snapshot(coord));
+                MeshingSmoke.CheckCoverage(DenseChunkReference.Read(terrain, coord), terrain.BuildMesh(coord));
         }
         if (smokeFrames == 2)
         {

@@ -7,6 +7,8 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--section-smoke"])
+    return SectionSmoke.Run();
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])

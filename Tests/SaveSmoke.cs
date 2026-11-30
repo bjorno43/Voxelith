@@ -168,7 +168,7 @@ internal static class SaveSmoke
         {
             var coord = ChunkCoord.FromCell(cell);
             if (!published.TryGetValue(coord, out var mesh) ||
-                !mesh.AsSpan().SequenceEqual(Mesher.Build(terrain.Snapshot(coord))))
+                !mesh.AsSpan().SequenceEqual(terrain.BuildMesh(coord)))
                 throw new InvalidOperationException("A mesh was published without applying saved edits.");
         }
         var tile = LodTile.At(ChunkCoord.FromCell(CoarseCube), 1);

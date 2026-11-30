@@ -12,6 +12,44 @@ internal interface ITerrainGenerator
     GeneratedColumn SampleColumn(int x, int z);
 }
 
+// Section-native generators are usable by detail storage without the legacy LOD or v1 save path.
+internal interface ISectionGenerator
+{
+    WorldBounds Bounds { get; }
+    Material Sample(Cell cell);
+}
+
+internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISectionGenerator
+{
+    public WorldBounds Bounds => new(0, generator.Height);
+    public GeneratedColumn SampleColumn(int x, int z) => generator.SampleColumn(x, z);
+    public Material Sample(Cell cell) => SampleColumn(cell.X, cell.Z).At(cell.Y);
+
+    public SectionData[] Generate(ChunkCoord coord)
+    {
+        var buffers = new Material[Bounds.SectionCount][];
+        var origin = coord.Origin;
+        for (int z = 0; z < Terrain.ChunkSize; z++)
+        for (int x = 0; x < Terrain.ChunkSize; x++)
+        {
+            var column = SampleColumn(origin.X + x, origin.Z + z);
+            ulong solid = column.Solid & GeneratedColumn.Below(Bounds.MaxYExclusive);
+            while (solid != 0)
+            {
+                int y = System.Numerics.BitOperations.TrailingZeroCount(solid);
+                var cells = buffers[y >> Terrain.ChunkShift] ??= new Material[SectionData.Volume];
+                cells[Terrain.Offset(x, SectionCoord.Local(y), z)] = column.At(y);
+                solid &= solid - 1;
+            }
+        }
+
+        var result = new SectionData[buffers.Length];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = buffers[i] is { } cells ? SectionData.TakeOwnership(cells) : SectionData.Empty;
+        return result;
+    }
+}
+
 [InlineArray(Terrain.MaxHeight)]
 internal struct ColumnMaterials
 {

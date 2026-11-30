@@ -47,6 +47,13 @@ internal static class Mesher
 
     public static Vertex[] Build<T>(T chunk) where T : struct, IMeshingVolume
     {
+        var vertices = new List<Vertex>();
+        Append(chunk, vertices);
+        return vertices.ToArray();
+    }
+
+    public static void Append<T>(T chunk, List<Vertex> vertices, int originY = 0) where T : struct, IMeshingVolume
+    {
         int layers = chunk.Layers;
         int cells = Size * Size * layers;
         Span<Face> faces = stackalloc Face[DirectionCount];
@@ -74,19 +81,19 @@ internal static class Mesher
             }
         }
 
-        var vertices = new List<Vertex>();
+        var origin = new Vector3(0, originY, 0);
         for (int direction = 0; direction < Faces.Length; direction++)
         {
             var face = faces[direction];
             var directionalMask = masks.Slice(direction * cells, cells);
             for (int slice = 0; slice < face.Slices; slice++)
                 MergePlane(directionalMask.Slice(slice * face.PlaneArea, face.PlaneArea), face,
-                    direction, slice, vertices);
+                    direction, slice, origin, vertices);
         }
-        return vertices.ToArray();
     }
 
-    private static void MergePlane(Span<Material> mask, Face face, int direction, int slice, List<Vertex> vertices)
+    private static void MergePlane(Span<Material> mask, Face face, int direction, int slice, Vector3 origin,
+        List<Vertex> vertices)
     {
         for (int v = 0; v < face.Rows; v++)
         for (int u = 0; u < face.Width;)
@@ -112,7 +119,7 @@ internal static class Mesher
                 mask.Slice(rowStart + row * face.Width, width).Clear();
 
             bool positive = (direction & 1) == 0;
-            var a = face.Axis * (slice + (positive ? 1 : 0)) + face.U * u + face.V * v;
+            var a = origin + face.Axis * (slice + (positive ? 1 : 0)) + face.U * u + face.V * v;
             var b = a + face.U * width;
             var d = a + face.V * height;
             var c = b + face.V * height;

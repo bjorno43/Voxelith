@@ -106,7 +106,7 @@ internal sealed class StreamingSmoke
         var center = ChunkCoord.FromCell(removed);
         foreach (var coord in new[] { center, center.Offset(-1, 0), center.Offset(0, -1), center.Offset(-1, -1) })
         {
-            var expected = Mesher.Build(terrain.Snapshot(coord));
+            var expected = terrain.BuildMesh(coord);
             if (!published.TryGetValue(coord, out var mesh) || !mesh.AsSpan().SequenceEqual(expected))
                 throw new InvalidOperationException($"Stale mesh published for chunk {coord}.");
         }

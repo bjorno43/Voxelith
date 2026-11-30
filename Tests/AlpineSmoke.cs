@@ -23,8 +23,8 @@ internal static class AlpineSmoke
             repeated.Load(coord, repeated.GenerateChunk(coord));
         foreach (var coord in coords)
         {
-            var chunk = terrain.Snapshot(coord);
-            if (!chunk.Center.AsSpan().SequenceEqual(repeated.Snapshot(coord).Center))
+            var chunk = DenseChunkReference.Read(terrain, coord);
+            if (!chunk.Center.AsSpan().SequenceEqual(DenseChunkReference.Read(repeated, coord).Center))
                 throw new InvalidOperationException($"Alpine generation depends on load order at {coord}.");
             var origin = coord.Origin;
             for (int z = 0; z < Terrain.ChunkSize; z++)
@@ -63,8 +63,8 @@ internal static class AlpineSmoke
                 DemoMaterials.Slate, DemoMaterials.Snow, DemoMaterials.Bark, DemoMaterials.Leaves }))
             throw new InvalidOperationException($"Alpine fixture lacks relief or features: {min}..{max}, tunnels {tunnels}, shelves {roofEdges}, branches {barkArms}.");
 
-        MeshingSmoke.CheckCoverage(terrain.Snapshot(new ChunkCoord(-1, 0)));
-        MeshingSmoke.CheckCoverage(terrain.Snapshot(new ChunkCoord(0, 0)));
+        MeshingSmoke.CheckCoverage(DenseChunkReference.Read(terrain, new(-1, 0)), terrain.BuildMesh(new(-1, 0)));
+        MeshingSmoke.CheckCoverage(DenseChunkReference.Read(terrain, new(0, 0)), terrain.BuildMesh(new(0, 0)));
         int tunnelLevels = 0, leafLevels = 0;
         for (int level = 1; level <= 2; level++)
         {

@@ -169,7 +169,10 @@ internal static class MeshingSmoke
         public override int HeightAt(int x, int z) => x < 0 ? 20 : 0;
     }
 
-    public static void CheckCoverage<T>(T chunk) where T : struct, IMeshingVolume
+    public static void CheckCoverage<T>(T chunk) where T : struct, IMeshingVolume =>
+        CheckCoverage(chunk, Mesher.Build(chunk));
+
+    public static void CheckCoverage<T>(T chunk, Vertex[] mesh, int baseY = 0) where T : struct, IMeshingVolume
     {
         var expected = new HashSet<(Cell Cell, uint Surface)>();
         for (int y = 0; y < chunk.Layers; y++)
@@ -182,11 +185,10 @@ internal static class MeshingSmoke
             {
                 var adjacent = new Cell(x, y, z) + Neighbors[direction];
                 if (!chunk.IsSolid(adjacent.X, adjacent.Y, adjacent.Z))
-                    expected.Add((new Cell(x, y, z), direction | ((uint)chunk.MaterialOnFace(x, y, z, (int)direction) << 3)));
+                    expected.Add((new Cell(x, baseY + y, z), direction | ((uint)chunk.MaterialOnFace(x, y, z, (int)direction) << 3)));
             }
         }
 
-        var mesh = Mesher.Build(chunk);
         if (mesh.Length % 6 != 0)
             throw new InvalidOperationException("Mesh contains an incomplete quad.");
         for (int offset = 0; offset < mesh.Length; offset += 6)

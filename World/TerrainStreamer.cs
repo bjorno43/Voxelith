@@ -26,7 +26,7 @@ internal sealed class TerrainStreamer(Terrain terrain, Action<ChunkCoord, Vertex
     private readonly PriorityQueue<ChunkCoord, (long Distance, int Z, int X)> generationQueue = new();
     private long revision;
 
-    private readonly record struct GenerationJob(ChunkCoord Coord, Task<Material[]> Result);
+    private readonly record struct GenerationJob(ChunkCoord Coord, Task<SectionData[]> Result);
     private readonly record struct MeshJob(ChunkCoord Coord, long Revision, Task<Vertex[]> Result);
     private readonly record struct DirtyChunk(long Revision, bool Edited);
 
@@ -317,14 +317,15 @@ internal sealed class TerrainStreamer(Terrain terrain, Action<ChunkCoord, Vertex
 
     private void EnqueueGeneration(ChunkCoord coord)
     {
-        Func<Material[]> build = () => terrain.GenerateChunk(coord);
+        Func<SectionData[]> build = () => terrain.GenerateChunk(coord);
         generation.Add(new GenerationJob(coord, generationTiming == null ? Task.Run(build) : generationTiming.Queue(build)));
     }
 
     private void EnqueueMesh(ChunkCoord coord, long needed)
     {
         var snapshot = terrain.Snapshot(coord);
-        Func<Vertex[]> build = () => Mesher.Build(snapshot);
+        int firstSectionY = terrain.Bounds.FirstSectionY;
+        Func<Vertex[]> build = () => DetailColumnMesh.Build(snapshot, firstSectionY);
         meshing.Add(new MeshJob(coord, needed, meshTiming == null ? Task.Run(build) : meshTiming.Queue(build)));
     }
 
