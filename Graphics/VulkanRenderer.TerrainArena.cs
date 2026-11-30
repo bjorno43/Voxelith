@@ -180,7 +180,9 @@ internal sealed unsafe partial class VulkanRenderer
             var create = phases.Start();
             uint batchEnd = checked((uint)(first + batchVerticesLeft));
             ulong batchBytes = batchEnd * (ulong)sizeof(Vertex);
-            size = Math.Min(size, uint.MaxValue * (ulong)sizeof(Vertex));
+            if (batchBytes > TerrainArenaLimit)
+                throw new InvalidOperationException("The terrain arena exceeded its configured capacity.");
+            size = Math.Min(size, TerrainArenaLimit);
             var flags = BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit;
             var replacement = CreateMappedBuffer(Math.Max(batchBytes, size), flags, ref phases);
             phases.ArenaCreate.End(create);
@@ -291,9 +293,13 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void PrepareTerrain(LodDrawList cut, Matrix4x4 viewProjection, ref FramePhases phases)
     {
-        EnsureCandidateCapacity(cut.Chunks.Count + cut.Tiles.Count + (cut.Sections?.Count ?? 0), ref phases);
+        EnsureCandidateCapacity(cut.Chunks.Count + cut.Tiles.Count + (cut.Sections?.Count ?? 0) +
+            (cut.Volumes?.Count ?? 0), ref phases);
         frustum = TerrainFrustum.From(viewProjection);
         candidateCount = 0;
+        if (cut.Volumes is { } volumes)
+            foreach (var volume in volumes)
+                AddCandidate(MeshKey.Volume(volume));
         if (cut.Sections is { } sections)
             foreach (var section in sections)
                 AddCandidate(MeshKey.Section(section));
@@ -313,11 +319,11 @@ internal sealed unsafe partial class VulkanRenderer
         ((TerrainCandidate*)candidates.Address)[++candidateCount] = new TerrainCandidate
         {
             Origin = origin,
-            Min = new Vector4(origin.X, key.IsSection ? origin.Y : tile.BottomY(terrainHeight), origin.Z, 0),
-            Max = new Vector4(origin.X + size, key.IsSection ? origin.Y + size : tile.TopY(terrainHeight), origin.Z + size, 0),
+            Min = new Vector4(origin.X, key.HasVerticalBounds ? origin.Y : tile.BottomY(terrainHeight), origin.Z, 0),
+            Max = new Vector4(origin.X + size, key.HasVerticalBounds ? origin.Y + size : tile.TopY(terrainHeight), origin.Z + size, 0),
             VertexCount = mesh.VertexCount,
             FirstVertex = mesh.FirstVertex,
-            Coarse = key.Level >= 0 ? 1u : 0u
+            Coarse = key.IsCoarse ? 1u : 0u
         };
     }
 

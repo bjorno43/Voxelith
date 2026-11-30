@@ -13,6 +13,8 @@ if (args is ["--section-smoke"])
     return SectionSmoke.Run();
 if (args is ["--vertical-smoke"])
     return VerticalSmoke.Run();
+if (args is ["--volume-smoke"])
+    return VolumeSmoke.Run();
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])
@@ -46,14 +48,16 @@ if (verticalArgument >= 0)
     }
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
-if (args is ["--vertical-benchmark"] or ["--vertical-benchmark", "tall" or "verify"])
+if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
+    ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress"])
 {
     if (detailRadius > SectionStreamer.MaxHorizontalRadius)
     {
         Console.Error.WriteLine($"Section streaming supports a horizontal radius of at most {SectionStreamer.MaxHorizontalRadius}.");
         return 2;
     }
-    return VerticalBenchmark.Run(seed, detailRadius, verticalRadius, tall: args is [_, "tall"], verify: args is [_, "verify"]);
+    return VerticalBenchmark.Run(seed, detailRadius, verticalRadius, tall: args is [_, "tall"],
+        verify: args is [_, "verify"], volumetric: args[0] == "--volume-benchmark", stress: args is [_, "stress"]);
 }
 int studyArgument = Array.IndexOf(args, "--streaming-study");
 if (studyArgument >= 0)
@@ -115,8 +119,8 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
-    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify] or --vertical-benchmark [tall|verify]");
-    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
+    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify] or --volume-benchmark [tall|verify|stress]");
+    Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
 }

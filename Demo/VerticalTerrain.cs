@@ -14,6 +14,22 @@ internal sealed class VerticalTerrain(int seed, bool tall = false) : ISectionGen
     public Material Sample(Cell cell) => Bounds.Contains(cell.Y) ? Sample(Profile(cell.X, cell.Z), cell.Y) :
         VoxelMaterial.Air;
 
+    public bool TryUniformSlab(int minY, int maxYExclusive, out Material material)
+    {
+        material = maxYExclusive <= -272 && minY >= Bounds.MinY ? DemoMaterials.Slate : VoxelMaterial.Air;
+        return minY >= 352 || material == DemoMaterials.Slate;
+    }
+
+    public void SampleVerticalLine(int x, int z, int y, int stride, Span<Material> destination)
+    {
+        var profile = Profile(x, z);
+        for (int i = 0; i < destination.Length; i++)
+        {
+            int height = y + i * stride;
+            destination[i] = Bounds.Contains(height) ? Sample(profile, height) : VoxelMaterial.Air;
+        }
+    }
+
     public SectionData GenerateSection(SectionCoord coord)
     {
         var origin = coord.Origin;

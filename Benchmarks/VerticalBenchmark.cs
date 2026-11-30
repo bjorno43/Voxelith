@@ -9,7 +9,8 @@ using Voxelith.World;
 
 namespace Voxelith.Benchmarks;
 
-internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify)
+internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify,
+    bool volumetric, bool stress)
 {
     private static readonly Cell EditCell = new(0, 320, -3);
     private static readonly SectionCoord EditSection = SectionCoord.FromCell(EditCell);
@@ -18,7 +19,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private static readonly Vector3[] Route = [Start, new(-143, 322, -.5f), new(-143, -125, -.5f), Start];
     private const float LegSeconds = 3;
     private const float RouteSeconds = (4 - 1) * LegSeconds;
-    private const string RouteId = "vertical-xyz-v1";
+    private static readonly Vector3 Teleport = new(414, -117, -372);
 
     private readonly Terrain terrain = new(new VerticalTerrain(seed, tall), retainUnloadedEdits: true);
     private readonly StreamingPump pump = new();
@@ -26,6 +27,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private readonly List<Sample> samples = [];
     private readonly List<double> editsMs = [];
     private VulkanRenderer? renderer;
+    private VolumeLodStreamer? volumeLod;
     private long initialStart;
     private long editStarted;
     private long lastFrame;
@@ -34,15 +36,17 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private double? finishedAt;
     private Material editMaterial;
     private bool matchingFacePublished;
+    private VolumeMesh? matchingVolume;
     private Vector3 eye = Start;
 
     private readonly record struct Sample(string Phase, double Seconds, Vector3 Eye, double FrameMs, double MainCpuMs,
         double? GpuMs, int Resident, int Target, int Published, int RenderMeshes, long VoxelBytes, long KeyValueBytes,
         ulong MeshBytes, ulong ArenaBytes, long Loaded, long Evicted, long MeshPublications, long DiscardedMeshes,
-        int Jobs);
+        int Jobs, int LodResident, int LodActive, int LodStaged, long LodPayload, long LodGenerated,
+        long LodPublished, long LodCommits, bool CameraCovered);
 
-    public static int Run(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify) =>
-        new VerticalBenchmark(seed, horizontalRadius, verticalRadius, tall, verify).Execute();
+    public static int Run(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify, bool volumetric,
+        bool stress) => new VerticalBenchmark(seed, horizontalRadius, verticalRadius, tall, verify, volumetric, stress).Execute();
 
     private int Execute()
     {
@@ -54,12 +58,16 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         options.VSync = false;
 
         using var window = Window.Create(options);
-        using var streamer = new SectionStreamer(terrain, PublishMesh);
+        using var streamer = new SectionStreamer(terrain, volumetric ? null : PublishMesh);
+        using var lodLifetime = volumetric ? new VolumeLodStreamer(terrain, PublishVolume) : null;
+        volumeLod = lodLifetime;
         streamer.SetRadii(horizontalRadius, verticalRadius);
         window.Load += () =>
         {
             renderer = new VulkanRenderer(window, DemoMaterials.Registry, terrain.WorldHeight, [], measure: true,
                 terrainMode: verify ? TerrainRenderMode.Verify : TerrainRenderMode.Gpu);
+            if (volumetric)
+                renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
             initialStart = Stopwatch.GetTimestamp();
         };
         window.Update += _ => Update(streamer);
@@ -94,22 +102,34 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         {
             double flightTime = elapsed - start;
             int leg = Math.Clamp((int)(flightTime / LegSeconds), 0, Route.Length - 2);
-            eye = Vector3.Lerp(Route[leg], Route[leg + 1], Math.Clamp((float)(flightTime / LegSeconds - leg), 0, 1));
+            eye = stress ? StressEye((float)flightTime) :
+                Vector3.Lerp(Route[leg], Route[leg + 1], Math.Clamp((float)(flightTime / LegSeconds - leg), 0, 1));
         }
         else if (settledAt is double loaded && editsMs.Count < 4 && editStarted == 0 &&
                  elapsed >= loaded + .25 + .35 * editsMs.Count)
         {
             editMaterial = editsMs.Count % 2 == 0 ? DemoMaterials.Marker : DemoMaterials.Slate;
             matchingFacePublished = false;
+            matchingVolume = null;
             editStarted = Stopwatch.GetTimestamp();
             if (editsMs.Count == 0 &&
                 terrain.Cast(eye, Vector3.Normalize(EditFace - eye), 24, stopAtUnknown: true)?.Hit != EditCell)
                 throw new InvalidOperationException("The vertical edit fixture is outside the visible loaded window.");
             if (!streamer.Edit(EditCell, editMaterial))
                 throw new InvalidOperationException("The vertical benchmark edit did not apply.");
+            volumeLod?.Invalidate(EditCell);
         }
-        pump.Update(eye, streamer, renderer!, trace: false, profile: true);
+        pump.Update(eye, streamer, renderer!, trace: false, profile: true, volumeLod);
     }
+
+    private static Vector3 StressEye(float time) => time switch
+    {
+        < 1.5f => Vector3.Lerp(Start, new(94, 322, -.5f), time / 1.5f),
+        < 3 => Vector3.Lerp(new(94, 322, -.5f), new(-72, 299, 64), (time - 1.5f) / 1.5f),
+        < 4.5f => Teleport,
+        < 6.5f => Vector3.Lerp(Teleport, Teleport + new Vector3(80, 260, 28), (time - 4.5f) / 2),
+        _ => Start
+    };
 
     private bool Render(SectionStreamer streamer)
     {
@@ -121,13 +141,18 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             Vector3.Normalize(EditFace - eye)), Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, graphics.AspectRatio, .1f, 512f);
         projection.M22 = -projection.M22;
-        if (!graphics.Draw(view * projection, out var timing, streamer.DrawList, null, true, ref phases))
+        if (!graphics.Draw(view * projection, out var timing, volumeLod?.DrawList ?? streamer.DrawList, null, true, ref phases))
             return false;
 
-        bool ready = streamer.IsSettled && graphics.PendingMeshCount == 0;
+        bool ready = streamer.IsSettled && graphics.PendingMeshCount == 0 &&
+            (volumeLod?.IsSettled(streamer.Focus, streamer.TargetBox) ?? true);
         if (terrain.ResidentSections > streamer.TargetCount || streamer.PublishedCount > terrain.ResidentSections ||
-            graphics.MeshCount > streamer.TargetCount || streamer.InFlight > SectionStreamer.JobLimit)
+            (!volumetric && graphics.MeshCount > streamer.TargetCount) || streamer.InFlight > SectionStreamer.JobLimit ||
+            (volumeLod != null && (volumeLod.InFlight > VolumeLodStreamer.JobLimit ||
+            volumeLod.ResidentGrids > 2 * VolumeCut.MaxBricks)))
             throw new InvalidOperationException("Vertical streaming exceeded the runtime residency or work budget.");
+        if (volumeLod?.DrawList.Volumes is { } draw && draw.Any(mesh => !graphics.HasVolumeMesh(mesh)))
+            throw new InvalidOperationException("The active volumetric draw list references an unuploaded mesh.");
         double elapsed = Stopwatch.GetElapsedTime(initialStart, start).TotalSeconds;
         string phase = flightAt is double flight ? elapsed - flight < RouteSeconds ? "flight" : "recover" :
             settledAt.HasValue ? "edits" : "load";
@@ -137,12 +162,19 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             terrain.ResidentSections, streamer.TargetCount, streamer.PublishedCount, graphics.MeshCount,
             storage.VoxelPayloadBytes, storage.ResidentKeyValueBytes, graphics.MeshMemoryBytes,
             graphics.TerrainArenaBytes, streamer.Loaded, streamer.Evicted, streamer.MeshPublications, streamer.DiscardedMeshes,
-            streamer.InFlight));
+            streamer.InFlight + (volumeLod?.InFlight ?? 0), volumeLod?.ResidentGrids ?? 0,
+            volumeLod?.ActiveCount ?? 0, volumeLod?.StagedCount ?? 0, volumeLod?.GridPayload ?? 0,
+            volumeLod?.Generated ?? 0, volumeLod?.Published ?? 0, volumeLod?.Commits ?? 0,
+            volumeLod?.Covers(SectionCoord.FromCell(new((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y),
+                (int)MathF.Floor(eye.Z)))) ?? true));
         lastFrame = start;
 
         if (ready && settledAt == null)
             settledAt = elapsed;
-        if (editStarted != 0 && matchingFacePublished && streamer.IsCurrent(EditSection) && graphics.HasSectionMesh(EditSection))
+        if (editStarted != 0 && matchingFacePublished && (volumeLod == null ?
+            streamer.IsCurrent(EditSection) && graphics.HasSectionMesh(EditSection) :
+            matchingVolume is VolumeMesh expected && volumeLod.ActiveMeshAt(EditSection) == expected &&
+                graphics.HasVolumeMesh(expected)))
         {
             editsMs.Add(Stopwatch.GetElapsedTime(editStarted).TotalMilliseconds);
             editStarted = 0;
@@ -158,11 +190,26 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private void PublishMesh(SectionCoord section, Vertex[] vertices)
     {
         renderer!.SetSectionMesh(section, vertices);
-        if (editStarted == 0 || section != EditSection)
+        if (editStarted != 0 && section == EditSection)
+            matchingFacePublished = ContainsEditFace(section.Origin, vertices);
+    }
+
+    private void PublishVolume(VolumeMesh mesh, Vertex[] vertices)
+    {
+        renderer!.SetVolumeMesh(mesh, vertices);
+        if (editStarted == 0 || mesh.Brick.Level != 0 || mesh.Brick.First != EditSection || vertices.Length == 0)
             return;
-        matchingFacePublished = false;
+        if (ContainsEditFace(mesh.Brick.Origin, vertices))
+        {
+            matchingVolume = mesh;
+            matchingFacePublished = true;
+        }
+    }
+
+    private bool ContainsEditFace(Cell origin, Vertex[] vertices)
+    {
         uint surface = (uint)(editMaterial << 3 | 4);
-        Vector3 point = EditFace - section.Origin.Position;
+        Vector3 point = EditFace - origin.Position;
         for (int i = 0; i < vertices.Length; i += 6)
         {
             if (vertices[i].Surface != surface)
@@ -170,18 +217,16 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             var a = vertices[i].Position;
             var c = vertices[i + 2].Position;
             if (Vector3.Clamp(point, Vector3.Min(a, c), Vector3.Max(a, c)) == point)
-            {
-                matchingFacePublished = true;
-                return;
-            }
+                return true;
         }
+        return false;
     }
 
     private void Save(VulkanRenderer graphics)
     {
-        string run = tall ? "tall" : verify ? "verify" : "standard";
+        string run = tall ? "tall" : verify ? "verify" : stress ? "stress" : "standard";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
-            $"vertical-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
+            $"{(volumetric ? "volume" : "vertical")}-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);
         var flight = samples.Where(sample => sample.Phase == "flight").ToArray();
         var before = samples.Last(sample => sample.Phase == "edits");
@@ -190,7 +235,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         double Percentile(double p) => frames[(int)Math.Ceiling(p * frames.Length) - 1];
         var summary = new
         {
-            Route = RouteId, Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius,
+            Route = stress ? "volume-teleports-v1" : "vertical-xyz-v1", VolumetricLod = volumetric,
+            Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius,
             VerticalRadius = verticalRadius, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth,
             graphics.RenderHeight, Renderer = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),
             InitialLoadSeconds = settledAt, RecoverySeconds = Math.Max(0, finishedAt!.Value - flightAt!.Value - RouteSeconds),
@@ -206,14 +252,24 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             FlightLoadedSectionsPerSecond = (flight[^1].Loaded - before.Loaded) / RouteSeconds,
             FlightPublicationsPerSecond = (flight[^1].MeshPublications - before.MeshPublications) / RouteSeconds,
             after.Loaded, after.Evicted, after.MeshPublications, after.DiscardedMeshes, EditToPresentMs = editsMs,
+            PeakLodResident = samples.Max(sample => sample.LodResident), PeakLodActive = samples.Max(sample => sample.LodActive),
+            PeakLodStaged = samples.Max(sample => sample.LodStaged), PeakLodGridPayloadBytes = samples.Max(sample => sample.LodPayload),
+            FlightVolumeGridsPerSecond = (flight[^1].LodGenerated - before.LodGenerated) / RouteSeconds,
+            FlightVolumePublicationsPerSecond = (flight[^1].LodPublished - before.LodPublished) / RouteSeconds,
+            after.LodCommits, after.LodGenerated, after.LodPublished, LodDiscarded = volumeLod?.Discarded,
+            LodBudgetFallbacks = volumeLod?.BudgetFallbacks,
+            FlightFramesOutsideActiveCoverage = volumetric ? flight.Count(sample => !sample.CameraCovered) : (int?)null,
+            FlightMsOutsideActiveCoverage = volumetric ? flight.Where(sample => !sample.CameraCovered)
+                .Sum(sample => sample.FrameMs) : (double?)null,
             graphics.VerifiedCandidates, graphics.VerifiedArenaCopies
         };
         File.WriteAllText(Path.Combine(path, "summary.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
         using var csv = new StreamWriter(Path.Combine(path, "frames.csv"));
         csv.WriteLine("phase,seconds,x,y,z,frame_ms,main_cpu_ms,previous_gpu_ms,resident,target,published,render_meshes," +
-            "voxel_payload_bytes,section_key_value_bytes,mesh_payload_bytes,arena_bytes,loaded,evicted,publications,discarded_meshes,jobs");
+            "voxel_payload_bytes,section_key_value_bytes,mesh_payload_bytes,arena_bytes,loaded,evicted,publications,discarded_meshes,jobs," +
+            "lod_resident,lod_active,lod_staged,lod_payload_bytes,lod_generated,lod_published,lod_commits,camera_covered");
         foreach (var s in samples)
-            csv.WriteLine(FormattableString.Invariant($"{s.Phase},{s.Seconds:F6},{s.Eye.X:F3},{s.Eye.Y:F3},{s.Eye.Z:F3},{s.FrameMs:F6},{s.MainCpuMs:F6},{s.GpuMs:F6},{s.Resident},{s.Target},{s.Published},{s.RenderMeshes},{s.VoxelBytes},{s.KeyValueBytes},{s.MeshBytes},{s.ArenaBytes},{s.Loaded},{s.Evicted},{s.MeshPublications},{s.DiscardedMeshes},{s.Jobs}"));
+            csv.WriteLine(FormattableString.Invariant($"{s.Phase},{s.Seconds:F6},{s.Eye.X:F3},{s.Eye.Y:F3},{s.Eye.Z:F3},{s.FrameMs:F6},{s.MainCpuMs:F6},{s.GpuMs:F6},{s.Resident},{s.Target},{s.Published},{s.RenderMeshes},{s.VoxelBytes},{s.KeyValueBytes},{s.MeshBytes},{s.ArenaBytes},{s.Loaded},{s.Evicted},{s.MeshPublications},{s.DiscardedMeshes},{s.Jobs},{s.LodResident},{s.LodActive},{s.LodStaged},{s.LodPayload},{s.LodGenerated},{s.LodPublished},{s.LodCommits},{s.CameraCovered}"));
         Console.WriteLine($"Vertical benchmark complete. Results: {path}");
     }
 }

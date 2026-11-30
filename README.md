@@ -91,7 +91,9 @@ dotnet run -c Release -- --world saves/vertical.json --generator vertical --deta
 
 Het standaardvenster is 7 × 7 × 7 secties. Gebruik F6/F7 voor XZ (radius 0–16) en F9/F10 voor Y (radius 1–8). Bij Hills, Flat en Alpine activeert `--vertical-radius` de sectiemodus optioneel. Zonder die vlag gebruiken zij het kolomvenster met quadtree-LOD.
 
-De sectiemodus toont detail binnen het gekozen venster. Een raycast stopt bij onbekende data. De mesher laat een grensvlak achterwege zolang de buurdata onbekend is. Dat kan open randen geven, vooral tijdens snelle beweging. Grove dekking buiten het venster volgt met de volumetrische LOD in fase 4.
+De wereld `vertical` gebruikt volumetrische LOD rond het detailvenster. De nieuwe selectie wisselt als geheel nadat de meshes en lege resultaten klaar zijn. Het zichtbereik is lokaal begrensd. Na een verre teleport kan de bestemming nog onbedekt zijn totdat de eerste grove selectie klaar is. Raycasts voor edits blijven beperkt tot bekende detaildata. [Volumetrische LOD en naden](docs/volumetric-lod.md)
+
+De optionele sectiemodus voor Hills, Flat en Alpine gebruikt de detailweergave uit fase 3. Zonder die optie behouden deze werelden hun bestaande quadtree-LOD.
 
 ## Werelden opslaan
 
@@ -152,6 +154,13 @@ dotnet run -c Release -- --vertical-benchmark tall
 ~~~
 
 [Technische details en metingen](docs/vertical-streaming.md)
+
+~~~powershell
+dotnet run -c Release -- --volume-smoke
+dotnet run -c Release -- --volume-benchmark
+dotnet run -c Release -- --volume-benchmark tall
+dotnet run -c Release -- --volume-benchmark stress
+~~~
 
 ## Benchmark
 

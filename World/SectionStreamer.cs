@@ -3,7 +3,7 @@ using Voxelith.Graphics;
 
 namespace Voxelith.World;
 
-internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vertex[]> publish) : IDisposable
+internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vertex[]>? publish) : IDisposable
 {
     public const int DefaultVerticalRadius = 3;
     public const int MaxVerticalRadius = 8;
@@ -52,6 +52,8 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
     public int HorizontalRadius { get; private set; } = TerrainStreamer.DefaultRadius;
     public int VerticalRadius { get; private set; } = DefaultVerticalRadius;
     public int TargetCount => verticalCenter.HasValue ? window.Count : 0;
+    public SectionBox TargetBox => new(window.Columns, window.MinY, window.MaxY);
+    public SectionCoord Focus => focus;
     public int PublishedCount => published.Count;
     public int GenerationJobs => generating.Count;
     public int MeshJobs => meshing.Count;
@@ -145,7 +147,7 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
         dirty.Remove(coord);
         published.Remove(coord);
         if (DrawList.Sections!.Remove(coord))
-            publish(coord, []);
+            publish!(coord, []);
         InvalidateNeighbors(coord);
     }
 
@@ -192,7 +194,7 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
                 DrawList.Sections!.Add(coord);
             else
                 DrawList.Sections!.Remove(coord);
-            publish(coord, vertices);
+            publish!(coord, vertices);
             uploads++;
             MeshPublications++;
         }
@@ -255,7 +257,7 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
 
     private void Invalidate(SectionCoord coord, bool edited = false)
     {
-        if (!terrain.IsResident(coord) || !window.Contains(coord))
+        if (publish == null || !terrain.IsResident(coord) || !window.Contains(coord))
             return;
         dirty.TryGetValue(coord, out var previous);
         dirty[coord] = new(++revision, edited || previous.Edited);

@@ -17,7 +17,7 @@ internal static class LodMesher
     private const int Size = Terrain.ChunkSize;
     private const int MaterialIdCount = byte.MaxValue + 1;
 
-    private ref struct MaterialVotes
+    internal ref struct MaterialVotes
     {
         private readonly Span<int> counts;
         private readonly Span<byte> ids;

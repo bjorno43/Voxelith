@@ -49,6 +49,7 @@ internal sealed class Terrain
 
     public long EditRevision { get; private set; }
     public bool RequiresSectionStreaming => generator is not LegacySectionGenerator;
+    internal ISectionGenerator SectionGenerator => generator;
     public int LoadedCount => columns.Count;
     public int ResidentSections => sections.Count;
     public bool IsLoaded(ChunkCoord coord) => columns.Contains(coord);
@@ -115,7 +116,15 @@ internal sealed class Terrain
     {
         if (!IntersectsWorld(coord) || generated.State == SectionState.Unknown)
             throw new ArgumentException("Expected generated data for a section inside the world.", nameof(generated));
-        if (edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes))
+        sections.Add(coord, ApplySectionEdits(generated, CopyEditsInSection(coord)));
+    }
+
+    private IReadOnlyDictionary<int, Material>? CopyEditsInSection(SectionCoord coord) =>
+        edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes) ? changes : null;
+
+    internal static SectionData ApplySectionEdits(SectionData generated, IReadOnlyDictionary<int, Material>? changes)
+    {
+        if (changes is { Count: > 0 })
         {
             var copy = new Material[SectionData.Volume];
             for (int i = 0; i < copy.Length; i++)
@@ -124,7 +133,29 @@ internal sealed class Terrain
                 copy[index] = material;
             generated = SectionData.TakeOwnership(copy);
         }
-        sections.Add(coord, generated);
+        return generated;
+    }
+
+    internal Dictionary<Cell, Material> SnapshotVolumeEdits(VolumeBrick brick)
+    {
+        var result = new Dictionary<Cell, Material>();
+        var first = brick.First;
+        int span = brick.Span;
+        for (int z = 0; z < span; z++)
+        for (int x = 0; x < span; x++)
+        {
+            if (!edits.TryGetValue(new(first.X + x, first.Z + z), out var vertical))
+                continue;
+            for (int y = 0; y < span; y++)
+            {
+                if (!vertical.TryGetValue(first.Y + y, out var changes))
+                    continue;
+                var origin = new SectionCoord(first.X + x, first.Y + y, first.Z + z).Origin;
+                foreach (var (index, material) in changes)
+                    result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), material);
+            }
+        }
+        return result;
     }
 
     public bool IntersectsWorld(SectionCoord coord) =>

@@ -1,5 +1,7 @@
 # Fase 3 · Onafhankelijke verticale sectiestreaming
 
+Dit verslag bewaart de detailreferentie van fase 3. De nieuwe wereld `vertical` gebruikt inmiddels de [volumetrische LOD van fase 4](volumetric-lod.md). De opdracht `--vertical-benchmark` blijft de detailroute meten.
+
 `SectionStreamer` plant een begrensd venster van 16³-secties rond de camera. XZ hergebruikt de rechthoekverschillen van de kolomplanner. Op Y voegt de streamer alleen binnenkomende lagen toe en ruimt hij uitgaande lagen op. Ook na een diagonale sprong blijft de overlap van de vorige en nieuwe vensters resident. Bij een verticale grens blijft het vorige middelpunt gelden tot de camera twee voxels voorbij de grens komt. Het venster stopt bij de wereldgrenzen.
 
 De standaardradius is 3 op XZ en 3 op Y. Met de maxima 16 en 8 kan het venster op zijn grootst 33 × 33 × 17 = 18.513 residente secties bevatten. Het theoretische maximum voor de dichte voxelpayload is dan ongeveer 72,3 MiB. Lege en homogene secties hebben geen voxelarray. Sparse, door de speler gemaakte edits blijven ook na eviction in de wereldsessie en tellen apart mee.

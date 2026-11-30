@@ -17,6 +17,18 @@ internal interface ISectionGenerator
     WorldBounds Bounds { get; }
     Material Sample(Cell cell);
 
+    bool TryUniformSlab(int minY, int maxYExclusive, out Material material)
+    {
+        material = VoxelMaterial.Air;
+        return false;
+    }
+
+    void SampleVerticalLine(int x, int z, int y, int stride, Span<Material> destination)
+    {
+        for (int i = 0; i < destination.Length; i++)
+            destination[i] = Bounds.Contains(y + i * stride) ? Sample(new(x, y + i * stride, z)) : VoxelMaterial.Air;
+    }
+
     SectionData GenerateSection(SectionCoord coord)
     {
         var cells = new Material[SectionData.Volume];

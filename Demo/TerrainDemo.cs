@@ -30,6 +30,7 @@ internal sealed class TerrainDemo : IDisposable
     private readonly StreamingPump streamingPump = new();
     private TerrainStreamer? streamer;
     private SectionStreamer? sections;
+    private VolumeLodStreamer? volumeLod;
     private LodStreamer? lod;
     private VulkanRenderer? renderer;
     private IInputContext? input;
@@ -166,7 +167,12 @@ internal sealed class TerrainDemo : IDisposable
         }
         if (initialVerticalRadius is int verticalRadius)
         {
-            sections = new SectionStreamer(terrain!, renderer.SetSectionMesh);
+            if (terrain!.RequiresSectionStreaming)
+            {
+                renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
+                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh);
+            }
+            sections = new SectionStreamer(terrain, volumeLod == null ? renderer.SetSectionMesh : null);
             sections.SetRadii(initialDetailRadius, verticalRadius);
         }
         else if (building == null)
@@ -242,7 +248,8 @@ internal sealed class TerrainDemo : IDisposable
         if (window.FramebufferSize.X > 0 && window.FramebufferSize.Y > 0)
         {
             if (sections != null)
-                streamingPump.Update(position, sections, renderer!, profilerCapture != null, profiler != null || profilerCapture != null);
+                streamingPump.Update(position, sections, renderer!, profilerCapture != null,
+                    profiler != null || profilerCapture != null, volumeLod);
             else if (streamingStage == StreamingStage.Batched && streamer != null && lod != null)
                 streamingPump.Update(position, streamer, lod, renderer!, profilerCapture != null, profiler != null || profilerCapture != null);
         }
@@ -329,14 +336,14 @@ internal sealed class TerrainDemo : IDisposable
         var viewProjection = ViewProjection(position, position + Forward);
         double sceneCpu = profile ? Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds + batch.Workload.Ms : 0;
         settingsMenu?.Update(settings.VSync, settingsSaveError, renderer!.UncappedPresentAvailable);
-        if (!renderer!.Draw(viewProjection, out var timing, sections?.DrawList ?? lod?.DrawList,
+        if (!renderer!.Draw(viewProjection, out var timing, volumeLod?.DrawList ?? sections?.DrawList ?? lod?.DrawList,
                 settingsMenu?.Canvas ?? activeProfiler?.Canvas, profile, ref phases) || terrain == null)
             return;
 
         if (profile)
         {
             var phase = phases.Start();
-            var state = ProfilerState.Read(terrain, streamer, lod, renderer, timing, sections);
+            var state = ProfilerState.Read(terrain, streamer, lod, renderer, timing, sections, volumeLod);
             phases.StateSample.End(phase);
             double mainCpu = sceneCpu + timing.UploadMs + timing.RecordAndSubmitMs;
             if (activeProfiler != null)
@@ -622,7 +629,8 @@ internal sealed class TerrainDemo : IDisposable
     {
         if (sections != null)
         {
-            sections.Edit(cell, material);
+            if (sections.Edit(cell, material))
+                volumeLod?.Invalidate(cell);
             return;
         }
         if (streamer != null)
@@ -654,6 +662,7 @@ internal sealed class TerrainDemo : IDisposable
         lod?.Dispose();
         streamer?.Dispose();
         sections?.Dispose();
+        volumeLod?.Dispose();
         renderer?.Dispose();
     }
 }

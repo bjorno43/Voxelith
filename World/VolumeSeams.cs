@@ -1,0 +1,73 @@
+namespace Voxelith.World;
+
+internal static class VolumeSeams
+{
+    private readonly record struct Interior(VolumeGrid Grid) : IMeshingVolume
+    {
+        public int Layers => Terrain.ChunkSize;
+        public bool IsSolid(int x, int y, int z) => (uint)x >= Layers || (uint)y >= Layers || (uint)z >= Layers ||
+            Grid.Face(x, y, z, 0) != VoxelMaterial.Air;
+        public Material MaterialOnFace(int x, int y, int z, int direction) => Grid.Face(x, y, z, direction);
+    }
+
+    public static Cell Point(int side, int normal, int u, int v) => (side >> 1) switch
+    {
+        0 => new(normal, u, v),
+        1 => new(v, normal, u),
+        _ => new(u, v, normal)
+    };
+
+    public static Cell Outside(int side, int size, int u, int v) =>
+        Point(side, (side & 1) == 0 ? size : -1, u, v);
+
+    public static Vertex[] Build(VolumeGrid grid, VolumeGrid[][] neighbors)
+    {
+        if (grid.State == SectionState.Empty)
+            return [];
+        var vertices = new List<Vertex>();
+        int scale = grid.Brick.Step;
+        if (grid.State == SectionState.Mixed)
+            Mesher.Append(new Interior(grid), vertices);
+        for (int i = 0; i < vertices.Count; i++)
+            vertices[i] = vertices[i] with { Position = vertices[i].Position * scale };
+
+        for (int side = 0; side < neighbors.Length; side++)
+            AppendSide(grid, neighbors[side], side, vertices);
+        uint lod = (uint)grid.Brick.Level << Vertex.LodShift;
+        if (lod != 0)
+            for (int i = 0; i < vertices.Count; i++)
+                vertices[i] = vertices[i] with { Surface = vertices[i].Surface | lod };
+        return vertices.ToArray();
+    }
+
+    private static void AppendSide(VolumeGrid grid, VolumeGrid[] neighbors, int side, List<Vertex> vertices)
+    {
+        int size = grid.Brick.Size, step = grid.Brick.Step;
+        foreach (var neighbor in neighbors)
+            step = Math.Min(step, neighbor.Brick.Step);
+        int width = size / step;
+        var mask = new Material[width * width];
+        var origin = grid.Brick.Origin;
+        int plane = (side & 1) == 0 ? size - 1 : 0;
+        for (int v = 0; v < width; v++)
+        for (int u = 0; u < width; u++)
+        {
+            var own = Point(side, plane, u * step, v * step);
+            var material = grid.Face(own.X >> grid.Brick.Level, own.Y >> grid.Brick.Level, own.Z >> grid.Brick.Level, side);
+            if (material == VoxelMaterial.Air)
+                continue;
+            var adjacent = origin + Outside(side, size, u * step, v * step);
+            if (!Occupied(neighbors, adjacent))
+                mask[v * width + u] = material;
+        }
+        Mesher.AppendBoundary(mask, side, width, step, size, vertices);
+    }
+
+    private static bool Occupied(VolumeGrid[] neighbors, Cell cell)
+    {
+        foreach (var neighbor in neighbors)
+            if (neighbor.Contains(cell))
+                return neighbor.IsSolidAt(cell);
+        return false;
+    }
+}

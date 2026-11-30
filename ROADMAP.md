@@ -6,11 +6,11 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Fase 3. De nieuwe wereld `vertical` streamt en publiceert 16³-secties rond de camera. XZ en Y zijn onafhankelijk instelbaar. [Verticale streaming](docs/vertical-streaming.md) |
-| Verificatie | `--vertical-smoke` controleert XYZ-streaming en v2-saveherstel. De vaste Vulkan-route meet 4.096 en 65.536 voxels wereldhoogte. Hills en Alpine blijven afzonderlijke regressiereferenties. |
-| Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine houden standaard kolomstreaming, quadtree-LOD en v1-saves. Sectie-native werelden gebruiken v2 met positieve en negatieve sectieadressen. |
-| Huidige grenzen | Sectiemodus publiceert alleen detail in het venster. Ontbrekende buurdata kan open grenzen geven en daarbuiten is er geen grove fallback. |
-| Eerstvolgende taak | Fase 4. Volumetrische LOD-dekking binnen de bestaande XZ-quadtree. |
+| Laatste mijlpaal | Fase 4. `vertical` selecteert volumetrische LOD-bricks binnen de XZ-quadtree en wisselt de volledige 3D-dekking na upload. [Volumetrische LOD](docs/volumetric-lod.md) |
+| Verificatie | `--volume-smoke` controleert alle zes resolutiegrenzen, coverage bij uitgestelde uploads, teleports, verouderde revisies en v2-edits. De Vulkan-route vergelijkt 4.096 met 65.536 voxels wereldhoogte. |
+| Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine houden standaard kolomstreaming, quadtree-LOD en v1-saves. Sectie-native werelden gebruiken v2 en lokale volumetrische LOD op niveaus 0–3. |
+| Huidige grenzen | Het zichtvolume is lokaal begrensd. Na een teleport naar een verre bestemming kan de eerste grove publicatie op zich laten wachten. De grove selectie gebruikt vaste afstandsdrempels. |
+| Volgende ontwerpkeuzes | Error-based LOD, lokale sectiepaletten en bredere globale materiaal-ID’s blijven afzonderlijke mijlpalen. |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 
@@ -89,7 +89,7 @@ De eerste Alpine-vluchten op de RTX 2070 SUPER haalden bij 7 × 7, 17 × 17 en 3
 1. **Detailopslag.** Adresseer 16³-secties in X, Y en Z en bouw greedy meshes met zes buurvlakken. Publiceer de sectiemeshes voorlopig gezamenlijk per XZ-kolom en verwerp verouderde resultaten na edits en buurwijzigingen.
 2. **Compatibiliteit.** Vergelijk Hills, Flat en Alpine met de dichte referentie op voxelniveau en zichtbare vlakdekking. V1-offsets vertalen verliesloos naar sectieadressen. Zie de [sectiemeting](docs/benchmarks/2026-11-30-vertical-sections/README.md) voor de vergelijking op de bestaande routes.
 3. **Verticale streaming. Afgerond.** De sectiestreamer gebruikt verticale hysteresis, begrensde worker- en publicatiebudgetten en afzonderlijke registratie voor data en meshes. Queries en meshing behandelen onbekende secties expliciet. De deterministische wereld `vertical` gebruikt v2. [Savecontract en benchmark](docs/vertical-streaming.md)
-4. **Volumetrische LOD.** Behoud de XZ-quadtree en voeg verticale volumes met driedimensionale dekking toe. Houd oudergeometrie zichtbaar tot de vervangende dekking klaar is. Test resolutiegrenzen aan zes kanten en behoud de oppervlaktebewuste materiaalaggregatie.
+4. **Volumetrische LOD. Afgerond.** De XZ-quadtree combineert met onafhankelijke verticale bricks. Een atomair gepubliceerde volumeselectie houdt oude dekking zichtbaar totdat de vervangende cut klaar is. Greedy meshing gebruikt één eigenaar per blootgesteld grensvlak op alle zes zijden. [Ontwerpbeslissingen en metingen](docs/volumetric-lod.md)
 
 Onderzoek daarna error-based LOD met een zichtbaarheidsfout en een meshbudget. Plan lokale sectiepaletten en bredere globale materiaal-ID’s als aparte wijziging. Vergelijk hun kosten voor opslag, edits, greedy meshing, LOD-stemming en indirecte rendering.
 

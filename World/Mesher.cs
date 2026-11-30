@@ -87,12 +87,18 @@ internal static class Mesher
             var face = faces[direction];
             var directionalMask = masks.Slice(direction * cells, cells);
             for (int slice = 0; slice < face.Slices; slice++)
+            {
                 MergePlane(directionalMask.Slice(slice * face.PlaneArea, face.PlaneArea), face,
-                    direction, slice, origin, vertices);
+                    direction, slice + ((direction & 1) == 0 ? 1 : 0), 1, origin, vertices);
+            }
         }
     }
 
-    private static void MergePlane(Span<Material> mask, Face face, int direction, int slice, Vector3 origin,
+    public static void AppendBoundary(Span<Material> mask, int direction, int width, int step, int size,
+        List<Vertex> vertices) => MergePlane(mask, Faces[direction] with { Width = width, Rows = width },
+        direction, (direction & 1) == 0 ? size : 0, step, Vector3.Zero, vertices);
+
+    private static void MergePlane(Span<Material> mask, Face face, int direction, int plane, int step, Vector3 origin,
         List<Vertex> vertices)
     {
         for (int v = 0; v < face.Rows; v++)
@@ -119,9 +125,9 @@ internal static class Mesher
                 mask.Slice(rowStart + row * face.Width, width).Clear();
 
             bool positive = (direction & 1) == 0;
-            var a = origin + face.Axis * (slice + (positive ? 1 : 0)) + face.U * u + face.V * v;
-            var b = a + face.U * width;
-            var d = a + face.V * height;
+            var a = origin + face.Axis * plane + face.U * (u * step) + face.V * (v * step);
+            var b = a + face.U * (width * step);
+            var d = a + face.V * (height * step);
             var c = b + face.V * height;
             if (!positive)
                 (b, d) = (d, b);

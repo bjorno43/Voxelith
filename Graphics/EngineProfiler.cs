@@ -111,13 +111,16 @@ internal readonly record struct ProfilerState(int DetailWidth, int Resident, int
     double AllocatedPerSecond = 0, int Collections = 0, int DetailHeight = 0)
 {
     public static ProfilerState Read(Terrain terrain, TerrainStreamer? streamer, LodStreamer? lod,
-        VulkanRenderer renderer, DrawTiming timing, SectionStreamer? sections = null)
+        VulkanRenderer renderer, DrawTiming timing, SectionStreamer? sections = null, VolumeLodStreamer? volumeLod = null)
     {
         if (sections != null)
             return new(sections.HorizontalRadius * 2 + 1, terrain.ResidentSections, sections.TargetCount,
-                sections.DrawList.Sections!.Count, 0, renderer.ProfileSubmission, timing.Terrain.DrawCalls,
+                volumeLod?.DrawList.Volumes?.Count(mesh => mesh.Brick.Level == 0) ?? sections.DrawList.Sections!.Count,
+                volumeLod?.DrawList.Volumes?.Count(mesh => mesh.Brick.Level > 0) ?? 0,
+                renderer.ProfileSubmission, timing.Terrain.DrawCalls,
                 sections.TargetCount - terrain.ResidentSections, sections.GenerationJobs, sections.DirtyCount,
-                sections.MeshJobs, 0, 0, sections.ReadyUploads, timing.UploadedMeshes, renderer.DeviceLocalBytes, renderer.TerrainMode,
+                sections.MeshJobs, volumeLod?.ResidentGrids ?? 0, volumeLod?.InFlight ?? 0, sections.ReadyUploads,
+                timing.UploadedMeshes, renderer.DeviceLocalBytes, renderer.TerrainMode,
                 DetailHeight: sections.VerticalRadius * 2 + 1);
         int resident = terrain.LoadedCount;
         int target = streamer?.ResidentLimit ?? resident;

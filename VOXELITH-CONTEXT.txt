@@ -46,7 +46,8 @@ cullingmodus, presentatiemodus, cap en resolutie.
 GIT EN SECTIEMIGRATIE
 
 Branch codex/vertical-sections. Fase 2 eindigde op 623677d. Checkpoint 180192b
-bevat de afsluitreparatie. Fase 3 volgt als "Phase 3: stream independent vertical sections".
+bevat de afsluitreparatie en b51a721 de onafhankelijke sectiestreaming.
+Fase 4 volgt als "Phase 4: publish volumetric LOD coverage".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -87,7 +88,7 @@ drie processen met de reparatie normaal af. De precieze oorzaak van die
 Windows-exitcode blijft onbewezen. Het diagnoseverslag houdt die conclusie
 apart van de bevestigde en verholpen GLFW-afsluitfout.
 
-FASE 3 EN DE VOLGENDE ENGINEFASE
+FASE 3 EN 4
 
 Fase 3 is afgerond. Generator vertical levert hoge bergen, diepe grotten,
 negatieve Y, overhangen en zwevende platforms binnen [-1024, 3072). Het
@@ -99,19 +100,26 @@ bij 4.096 en 65.536 voxels wereldhoogte.
 
 In sectiemodus stopt de editray bij onbekende data en blijven grensvlakken
 zonder bekende lucht achterwege. Voxelresidentie, publicatierevisie en
-renderbare meshes worden afzonderlijk gevolgd. Sectiemodus heeft voorlopig
-geen grove dekking buiten zijn venster. Hills, Flat en Alpine houden
+renderbare meshes werden in fase 3 afzonderlijk gevolgd. Die fase vormt
+de detailreferentie voor de volumetrische route. Hills, Flat en Alpine houden
 standaard kolomstreaming met de bestaande XZ-quadtree en behouden hun
 v1-saves. v2 gebruikt absolute Y-grenzen, XYZ-sectieadressen en lokale
 voxelindices. Zie docs/vertical-streaming.md voor het schema en de metingen.
 
-Fase 4 voegt verticale volumes en driedimensionale dekkingspublicatie toe
-aan de quadtree. Houd oudergeometrie zichtbaar tot de vervangende dekking
-gereed is. Test resolutieovergangen aan alle zes zijden en behoud de
-oppervlaktebewuste materiaalkeuze. Houd beide fasen apart met ieder een
-Git-checkpoint, verificatie en benchmarks. Bewaar Hills en Alpine als
-referenties. Error-based LOD, lokale sectiepaletten en bredere globale
-materiaal-ID’s staan op de roadmap als aparte latere wijzigingen.
+Fase 4 is afgerond. Verticale bricks horen bij een XZ-quadtree-tegel en
+gebruiken een wereld-uitgelijnd kubisch raster op niveaus 0–3. Detail vervangt
+alleen corresponderende 3D-ruimte. Een volledige vervangende partitie wordt
+pas actief nadat haar meshes zijn geüpload. Lege resultaten tellen mee.
+De zes grensvlakken worden op een gemeenschappelijk raster bepaald. Alleen
+de solide kant publiceert waar aan de andere zijde lucht zit. Een edit
+invalideert de betrokken bricks en hun grensmeshes. De vertexarena en
+compute-culling zijn hergebruikt.
+
+De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
+selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de
+werkbudgetten, de gemeten hoogtevergelijking, de stressroute en de
+Vulkan-verificatie. Error-based LOD, lokale sectiepaletten en bredere
+globale materiaal-ID’s blijven latere zelfstandige wijzigingen.
 
 WAAR WAT STAAT
 
@@ -120,6 +128,7 @@ WAAR WAT STAAT
   ROADMAP.md                                           Ontwerp en fasering.
   docs/benchmarks/2026-11-30-vertical-sections/README.md Sectievergelijking.
   docs/vertical-streaming.md                           Fase 3, v2 en metingen.
+  docs/volumetric-lod.md                               Fase 4 en metingen.
   docs/benchmarks/                                     Oudere referenties.
   artifacts/benchmarks/                                Ruwe traces en logs.
   docs/vulkan-shutdown-diagnostics.md                   Afsluitreparatie en

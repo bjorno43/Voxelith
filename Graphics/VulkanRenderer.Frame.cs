@@ -408,6 +408,10 @@ internal sealed unsafe partial class VulkanRenderer
         }
         else if (terrainCut is { } cut)
         {
+            if (cut.Volumes is { } volumes)
+                foreach (var volume in volumes)
+                    if (meshes.TryGetValue(MeshKey.Volume(volume), out var volumeMesh))
+                        DrawMesh(volumeMesh, volume.Brick.Origin);
             if (cut.Sections is { } sections)
                 foreach (var section in sections)
                     if (meshes.TryGetValue(MeshKey.Section(section), out var sectionMesh))

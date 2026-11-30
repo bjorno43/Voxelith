@@ -24,12 +24,20 @@ internal sealed class StreamingPump
         workload.End(start);
     }
 
-    public void Update(Vector3 eye, SectionStreamer near, VulkanRenderer renderer, bool trace, bool profile)
+    public void Update(Vector3 eye, SectionStreamer near, VulkanRenderer renderer, bool trace, bool profile,
+        VolumeLodStreamer? volumeLod = null)
     {
         phases.Enabled = trace;
         var start = profile ? FramePhases.StartMeasured() : default;
         int available = Math.Max(0, PendingLimit - renderer.PendingMeshCount);
         nearUpdates += near.Tick(eye, ref phases, available);
+        if (volumeLod != null)
+        {
+            var lodStart = phases.Start();
+            volumeLod.Tick(near.Focus, near.TargetBox, renderer.PendingMeshCount,
+                Math.Max(0, PendingLimit - renderer.PendingMeshCount));
+            phases.LodSchedule.End(lodStart);
+        }
         workload.End(start);
     }
 

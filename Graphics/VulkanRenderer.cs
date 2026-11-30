@@ -39,12 +39,15 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
 
     private readonly record struct Mesh(Buffer Buffer, DeviceMemory Memory, uint VertexCount, ulong AllocationBytes,
         uint FirstVertex = 0);
-    private readonly record struct MeshKey(ChunkCoord Origin, int Level, int SectionY = 0)
+    private readonly record struct MeshKey(ChunkCoord Origin, int Level, int SectionY = 0, long VolumeId = 0)
     {
         public static MeshKey Fine(ChunkCoord coord) => new(coord, -1);
         public static MeshKey Section(SectionCoord coord) => new(coord.Column, -2, coord.Y);
         public static MeshKey Coarse(LodTile tile) => new(tile.OriginChunk, tile.Level);
-        public bool IsSection => Level == -2;
+        public static MeshKey Volume(VolumeMesh mesh) =>
+            new(mesh.Brick.First.Column, mesh.Brick.Level, mesh.Brick.First.Y, mesh.Id);
+        public bool HasVerticalBounds => Level == -2 || VolumeId != 0;
+        public bool IsCoarse => VolumeId != 0 ? Level > 0 : Level >= 0;
         public Cell Position => Origin.Origin with { Y = SectionY << Terrain.ChunkShift };
     }
 
@@ -290,11 +293,17 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     }
 
     public int PendingMeshCount => pendingMeshes.Count;
+    public ulong TerrainArenaLimit { get; set; } = uint.MaxValue * 16ul;
 
     public void SetMesh(ChunkCoord coord, Vertex[] vertices) => pendingMeshes[MeshKey.Fine(coord)] = vertices;
     public void SetSectionMesh(SectionCoord coord, Vertex[] vertices)
+        => SetBoundedMesh(MeshKey.Section(coord), vertices);
+
+    public void SetVolumeMesh(VolumeMesh mesh, Vertex[] vertices)
+        => SetBoundedMesh(MeshKey.Volume(mesh), vertices);
+
+    private void SetBoundedMesh(MeshKey key, Vertex[] vertices)
     {
-        var key = MeshKey.Section(coord);
         if (vertices.Length == 0 && !meshes.ContainsKey(key))
             pendingMeshes.Remove(key);
         else
@@ -303,6 +312,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
 
     public bool HasSectionMesh(SectionCoord coord) => meshes.ContainsKey(MeshKey.Section(coord)) &&
         !pendingMeshes.ContainsKey(MeshKey.Section(coord));
+    public bool HasVolumeMesh(VolumeMesh mesh) => meshes.ContainsKey(MeshKey.Volume(mesh));
     public void SetLodMesh(LodTile tile, Vertex[] vertices) => pendingMeshes[MeshKey.Coarse(tile)] = vertices;
     public int MeshCount => meshes.Count;
     public ulong MeshMemoryBytes { get; private set; }
