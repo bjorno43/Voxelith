@@ -1,0 +1,65 @@
+#version 450
+layout(location = 0) in vec3 localPosition;
+layout(location = 1) flat in uint faceSurface;
+layout(location = 2) flat in ivec3 chunkOrigin;
+layout(location = 0) out vec4 outColor;
+
+// Face order and material IDs match the voxel mesher.
+const vec3 faceNormal[6] = vec3[](
+    vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0),
+    vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+const float faceLight[6] = float[](.76, .65, 1.0, .53, .86, .70);
+
+/* MATERIAL_PALETTE */
+
+uint voxelHash(ivec3 voxel) {
+    uvec3 bits = uvec3(voxel);
+    uint hash = (bits.x * 0x8da6b343u) ^ (bits.y * 0xd8163841u) ^ (bits.z * 0xcb1ab31fu);
+    // Mix all coordinate bits before selecting the bits used for tint.
+    hash = (hash ^ (hash >> 16)) * 0x7feb352du;
+    hash = (hash ^ (hash >> 15)) * 0x846ca68bu;
+    return hash ^ (hash >> 16);
+}
+
+float landscapeSample(ivec2 cell) {
+    return float(voxelHash(ivec3(cell.x, 0, cell.y)) >> 8) / 16777215.0;
+}
+
+float landscapeTint(vec2 worldXZ) {
+    vec2 position = worldXZ / 56.0;
+    ivec2 cell = ivec2(floor(position));
+    vec2 blend = smoothstep(vec2(0), vec2(1), fract(position));
+    return mix(
+        mix(landscapeSample(cell), landscapeSample(cell + ivec2(1, 0)), blend.x),
+        mix(landscapeSample(cell + ivec2(0, 1)), landscapeSample(cell + ivec2(1, 1)), blend.x), blend.y);
+}
+
+void main() {
+    if ((faceSurface & 0x80000000u) != 0u) {
+        outColor = vec4(vec3((faceSurface & 1u) == 0u ? .015 : .9), 1.0);
+        return;
+    }
+    uint direction = faceSurface & 7u;
+    uint material = (faceSurface >> 3) & 255u;
+    uint level = faceSurface >> 11;
+    float cellSize = float(1u << level);
+    float pixelFootprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
+
+    vec4 definition = materialColor(material, direction);
+    vec3 color = definition.rgb;
+    if (definition.a > 0.0) {
+        float tint = landscapeTint(vec2(chunkOrigin.xz) + localPosition.xz);
+        color *= mix(vec3(.85, .94, .91), vec3(1.14, 1.06, .83), tint);
+    }
+    // Hash the voxel grid in world space. Terrain geometry carries its vertical offset.
+    vec3 inside = localPosition - .5 * faceNormal[direction];
+    if (cellSize > worldHeight) inside.y += .5 * cellSize;
+    ivec3 voxel = (chunkOrigin >> int(level)) + ivec3(floor(inside / cellSize));
+    float tint = float(voxelHash(voxel) >> 8) / 16777215.0;
+    float detail = 1.0 - smoothstep(.25, .8, pixelFootprint / cellSize);
+    float variation = level == 0u ? .08 : .035;
+    color *= 1.0 + (2.0 * tint - 1.0) * detail * variation;
+    float depth = 1.0 / gl_FragCoord.w;
+    float haze = .38 * smoothstep(320.0, 2220.0, depth);
+    outColor = vec4(mix(color * faceLight[direction], vec3(.30, .54, .77), haze), 1.0);
+}

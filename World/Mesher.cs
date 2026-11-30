@@ -1,0 +1,140 @@
+using System.Numerics;
+
+namespace Voxelith.World;
+
+internal readonly record struct Vertex(Vector3 Position, uint Surface)
+{
+    public const uint CrosshairOutline = 0x80000000;
+    public const uint CrosshairFill = 0x80000001;
+    public const int LodShift = 11;
+}
+
+internal interface IMeshingVolume
+{
+    int Layers { get; }
+    bool IsSolid(int x, int y, int z);
+    Material MaterialOnFace(int x, int y, int z, int direction);
+}
+
+internal static class Mesher
+{
+    private const int Size = Terrain.ChunkSize;
+    public const int DirectionCount = 6;
+
+    private readonly record struct Face(Cell Neighbor, Vector3 Axis, Vector3 U, Vector3 V,
+        int Slices, int Width, int Rows)
+    {
+        public int PlaneArea => Width * Rows;
+
+        public int Index(int x, int y, int z) => Neighbor.X != 0 ? (x * Rows + z) * Width + y :
+            Neighbor.Y != 0 ? (y * Rows + x) * Width + z :
+            (z * Rows + y) * Width + x;
+    }
+
+    // Paired signs use the same U/V basis, with U × V pointing along the positive axis.
+    // Direction indices are part of the vertex format shared with terrain.frag.glsl.
+    private static readonly Face[] Faces =
+    [
+        new(new( 1, 0, 0), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, Size, Size, Size),
+        new(new(-1, 0, 0), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, Size, Size, Size),
+        new(new(0,  1, 0), Vector3.UnitY, Vector3.UnitZ, Vector3.UnitX, Size, Size, Size),
+        new(new(0, -1, 0), Vector3.UnitY, Vector3.UnitZ, Vector3.UnitX, Size, Size, Size),
+        new(new(0, 0,  1), Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, Size, Size, Size),
+        new(new(0, 0, -1), Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, Size, Size, Size)
+    ];
+
+    public static Cell FaceNormal(int direction) => Faces[direction].Neighbor;
+
+    public static Vertex[] Build<T>(T chunk) where T : struct, IMeshingVolume
+    {
+        int layers = chunk.Layers;
+        int cells = Size * Size * layers;
+        Span<Face> faces = stackalloc Face[DirectionCount];
+        for (int direction = 0; direction < DirectionCount; direction++)
+        {
+            var face = Faces[direction];
+            faces[direction] = face.Neighbor.X != 0 ? face with { Width = layers } :
+                face.Neighbor.Y != 0 ? face with { Slices = layers } : face with { Rows = layers };
+        }
+        Span<Material> masks = stackalloc Material[DirectionCount * cells];
+        masks.Clear();
+
+        for (int y = 0; y < chunk.Layers; y++)
+        for (int z = 0; z < Size; z++)
+        for (int x = 0; x < Size; x++)
+        {
+            if (!chunk.IsSolid(x, y, z))
+                continue;
+
+            for (int direction = 0; direction < Faces.Length; direction++)
+            {
+                var face = faces[direction];
+                if (!chunk.IsSolid(x + face.Neighbor.X, y + face.Neighbor.Y, z + face.Neighbor.Z))
+                    masks[direction * cells + face.Index(x, y, z)] = chunk.MaterialOnFace(x, y, z, direction);
+            }
+        }
+
+        var vertices = new List<Vertex>();
+        for (int direction = 0; direction < Faces.Length; direction++)
+        {
+            var face = faces[direction];
+            var directionalMask = masks.Slice(direction * cells, cells);
+            for (int slice = 0; slice < face.Slices; slice++)
+                MergePlane(directionalMask.Slice(slice * face.PlaneArea, face.PlaneArea), face,
+                    direction, slice, vertices);
+        }
+        return vertices.ToArray();
+    }
+
+    private static void MergePlane(Span<Material> mask, Face face, int direction, int slice, List<Vertex> vertices)
+    {
+        for (int v = 0; v < face.Rows; v++)
+        for (int u = 0; u < face.Width;)
+        {
+            int rowStart = v * face.Width + u;
+            var material = mask[rowStart];
+            if (material == VoxelMaterial.Air)
+            {
+                u++;
+                continue;
+            }
+
+            int width = 1;
+            while (u + width < face.Width && mask[rowStart + width] == material)
+                width++;
+
+            int height = 1;
+            while (v + height < face.Rows &&
+                   IsSolidRow(mask.Slice(rowStart + height * face.Width, width), material))
+                height++;
+
+            for (int row = 0; row < height; row++)
+                mask.Slice(rowStart + row * face.Width, width).Clear();
+
+            bool positive = (direction & 1) == 0;
+            var a = face.Axis * (slice + (positive ? 1 : 0)) + face.U * u + face.V * v;
+            var b = a + face.U * width;
+            var d = a + face.V * height;
+            var c = b + face.V * height;
+            if (!positive)
+                (b, d) = (d, b);
+
+            uint surface = (uint)direction | ((uint)material << 3);
+            vertices.Add(new(a, surface));
+            vertices.Add(new(b, surface));
+            vertices.Add(new(c, surface));
+            vertices.Add(new(a, surface));
+            vertices.Add(new(c, surface));
+            vertices.Add(new(d, surface));
+            u += width;
+        }
+    }
+
+    private static bool IsSolidRow(ReadOnlySpan<Material> row, Material material)
+    {
+        foreach (var cell in row)
+            if (cell != material)
+                return false;
+        return true;
+    }
+}

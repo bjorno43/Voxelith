@@ -1,0 +1,50 @@
+{
+  "RouteVersion": "lod-flight-v1",
+  "Seed": 1337,
+  "CapturedAtUtc": "2026-11-29T20:46:50.3845286+00:00",
+  "DeviceName": "NVIDIA GeForce RTX 2070 SUPER",
+  "DriverInfo": "621.01",
+  "Width": 1920,
+  "Height": 1080,
+  "PresentMode": "PresentModeImmediateKhr",
+  "ViewDistance": 2048,
+  "Frames": 2460,
+  "FrameMs": {
+    "P50": 1.9012,
+    "P95": 2.7222,
+    "P99": 4.5066,
+    "P999": 8.5768,
+    "Max": 14.1852
+  },
+  "GpuCommandsMs": {
+    "P50": 0.865344,
+    "P95": 0.877344,
+    "P99": 1.055584,
+    "P999": 1.377504,
+    "Max": 1.489088
+  },
+  "PeakDetailedChunks": 49,
+  "PeakVisibleTiles": 176,
+  "PeakResidentTiles": 269,
+  "PeakJobs": 6,
+  "PeakUploadsPerFrame": 3,
+  "PeakMeshAllocationBytes": 17525472,
+  "Checkpoints": [
+    {
+      "Frame": 0,
+      "Checkpoint": "removed"
+    },
+    {
+      "Frame": 899,
+      "Checkpoint": "edit_at_lod_4"
+    },
+    {
+      "Frame": 1679,
+      "Checkpoint": "edit_at_lod_4"
+    },
+    {
+      "Frame": 2459,
+      "Checkpoint": "full_detail_restored"
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "SchemaVersion": 1,
+  "RouteVersion": "terrain-baseline-v1",
+  "CapturedAtUtc": "2026-11-29T19:07:11.2087971+00:00",
+  "Seed": 1337,
+  "BuildConfiguration": "Release",
+  "AssemblySha256": "85780b424212e95f95560a2515692c11a7c82e52151d68ee123d0fb3a4ad98f1",
+  "Runtime": ".NET 10.0.14",
+  "Gpu": "NVIDIA GeForce RTX 2070 SUPER",
+  "DriverInfo": "621.01",
+  "VulkanDriverVersionRaw": 2604679168,
+  "Width": 1920,
+  "Height": 1080,
+  "PresentMode": "PresentModeFifoKhr",
+  "WindowVisible": false,
+  "ApplicationFpsLimit": 0,
+  "UpdatesPerSecond": 120,
+  "Validation": false,
+  "WarmupFrames": 120,
+  "WarmupMs": 1661.277,
+  "MeasuredFrames": 480,
+  "MeasuredMs": 4829.8958,
+  "InitialGenerationMs": 10.3007,
+  "InitialMeshingMs": 10.9252,
+  "InitialMeshUploadCpuMs": 6.6249,
+  "ProcessManagedAllocationBytes": 3840096,
+  "Overall": {
+    "Frames": 480,
+    "FrameMs": {
+      "P50": 9.9929,
+      "P95": 10.3648,
+      "P99": 14.2597,
+      "Max": 33.2456
+    },
+    "GpuCommandsMs": {
+      "P50": 0.753376,
+      "P95": 2.964384,
+      "P99": 6.14272,
+      "Max": 17.663296
+    },
+    "FramesAbove50Ms": 0,
+    "Edits": 6,
+    "RenderThreadAllocatedBytes": 3840096
+  },
+  "Phases": {
+    "stationary": {
+      "Frames": 120,
+      "FrameMs": {
+        "P50": 10.0018,
+        "P95": 10.1778,
+        "P99": 10.7613,
+        "Max": 11.0481
+      },
+      "GpuCommandsMs": {
+        "P50": 0.375168,
+        "P95": 1.07264,
+        "P99": 1.076,
+        "Max": 1.078688
+      },
+      "FramesAbove50Ms": 0,
+      "Edits": 0,
+      "RenderThreadAllocatedBytes": 0
+    },
+    "flight": {
+      "Frames": 240,
+      "FrameMs": {
+        "P50": 9.9831,
+        "P95": 10.267,
+        "P99": 11.5788,
+        "Max": 14.2597
+      },
+      "GpuCommandsMs": {
+        "P50": 0.763968,
+        "P95": 2.992896,
+        "P99": 3.028992,
+        "Max": 17.663296
+      },
+      "FramesAbove50Ms": 0,
+      "Edits": 0,
+      "RenderThreadAllocatedBytes": 0
+    },
+    "edits": {
+      "Frames": 120,
+      "FrameMs": {
+        "P50": 9.9971,
+        "P95": 10.8712,
+        "P99": 25.7828,
+        "Max": 33.2456
+      },
+      "GpuCommandsMs": {
+        "P50": 0.374656,
+        "P95": 2.719648,
+        "P99": 7.73296,
+        "Max": 15.259264
+      },
+      "FramesAbove50Ms": 0,
+      "Edits": 6,
+      "RenderThreadAllocatedBytes": 3840096
+    }
+  },
+  "EditFrames": {
+    "Frames": 6,
+    "FrameMs": {
+      "P50": 10.6563,
+      "P95": 33.2456,
+      "P99": 33.2456,
+      "Max": 33.2456
+    },
+    "GpuCommandsMs": {
+      "P50": 0.375136,
+      "P95": 15.259264,
+      "P99": 15.259264,
+      "Max": 15.259264
+    },
+    "FramesAbove50Ms": 0,
+    "Edits": 6,
+    "RenderThreadAllocatedBytes": 3840096
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "RouteVersion": "streaming-flight-v1",
+  "Seed": 1337,
+  "CapturedAtUtc": "2026-11-29T19:48:04.7826456+00:00",
+  "DeviceName": "NVIDIA GeForce RTX 2070 SUPER",
+  "DriverInfo": "621.01",
+  "Width": 1920,
+  "Height": 1080,
+  "PresentMode": "PresentModeImmediateKhr",
+  "Frames": 2640,
+  "FrameMs": {
+    "P50": 1.3468,
+    "P95": 2.1394,
+    "P99": 2.6325,
+    "P999": 3.8903,
+    "Max": 4.6259
+  },
+  "StreamingCpuMs": {
+    "P50": 0.0032,
+    "P95": 0.021,
+    "P99": 0.0568,
+    "P999": 0.158,
+    "Max": 0.525
+  },
+  "GpuCommandsMs": {
+    "P50": 0.502496,
+    "P95": 0.510976,
+    "P99": 0.834528,
+    "P999": 0.917472,
+    "Max": 0.927648
+  },
+  "PeakChunks": 49,
+  "PeakMeshes": 49,
+  "PeakMeshAllocationBytes": 6537024,
+  "PeakJobs": 4,
+  "PeakUploadsPerFrame": 3,
+  "Checkpoints": [
+    {
+      "Frame": 659,
+      "Action": "remove"
+    },
+    {
+      "Frame": 1319,
+      "Action": "unloaded"
+    },
+    {
+      "Frame": 1979,
+      "Action": "reload_and_restore"
+    },
+    {
+      "Frame": 2639,
+      "Action": "returned"
+    }
+  ]
+}

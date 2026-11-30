@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+.packages/
+artifacts/benchmarks/
+artifacts/profiler/
+saves/
+/settings.json
+/settings.json.*.tmp

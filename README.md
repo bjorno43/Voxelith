@@ -1,0 +1,197 @@
+# Voxelith
+
+Voxelith is een C#-prototype voor een bewerkbare voxelwereld. Het draait op .NET 10 en gebruikt Silk.NET voor Vulkan 1.3, windowing en invoer. De shaders worden bij het opstarten met shaderc gecompileerd.
+
+De [roadmap](ROADMAP.md) bevat het doel van de proof of concept, de volgende ontwikkelstap en de afspraken om het werk in een nieuwe chat voort te zetten.
+
+## Starten
+
+Je hebt de .NET 10 SDK en een Vulkan 1.3-driver met dynamic rendering nodig. De eerste build haalt de vastgepinde NuGet-pakketten op in de lokale map .packages.
+
+~~~powershell
+dotnet run
+~~~
+
+Start de technische testwereld met een eigen save.
+
+~~~powershell
+dotnet run -c Release -- --world saves/alpine.json --generator alpine
+~~~
+
+`alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
+
+| Bediening | Actie |
+| --- | --- |
+| Klik in het venster | Muis vastleggen |
+| WASD en muis | Vliegen en rondkijken |
+| Spatie en linker Ctrl | Omhoog en omlaag |
+| Linker Shift | Sneller vliegen |
+| Linkermuisknop | Voxel weghalen |
+| Rechtermuisknop | Steen tegen het geraakte vlak plaatsen |
+| Esc | Muis vrijgeven |
+| F2 | Instellingen openen of sluiten |
+| F3 | Engine Profiler openen of sluiten |
+| F4 | Profileropname van 15 seconden starten of eerder stoppen |
+| F5 | Nu opslaan of een mislukte save opnieuw proberen |
+| F6 / F7 | Radius van volledig geladen chunks verkleinen / vergroten |
+
+## Huidige wereld
+
+De interactieve demo genereert terrein uit de wereldseed terwijl je vliegt. De detailradius telt chunks vanaf de huidige camerachunk op X en Z. De standaardradius van 3 geeft een venster van 7 × 7 chunks van elk 16 × 48 × 16 voxels. F6 en F7 wijzigen de radius voor de huidige sessie. Er past minimaal één detailchunk in het venster. De maximale radius is 127 chunks, zodat de eerste LOD-ring nog binnen de zichtafstand valt. De titelbalk toont de gekozen venstergrootte en de render-FPS. Start bijvoorbeeld met `dotnet run -c Release -- --detail-radius 18` voor 37 × 37 chunks. Deze optie werkt ook samen met `--world`.
+
+Open **Instellingen** met F2 om VSync te wisselen. Klik op de VSync-regel of druk op Enter. Sluit het menu met Esc of F2. De wijziging gaat direct in en wordt in `settings.json` in de werkmap bewaard, voor alle werelden.
+
+VSync staat standaard uit. Met VSync aan gebruikt Vulkan `FIFO`. Met VSync uit gebruikt Vulkan `Immediate`, of `Mailbox` als `Immediate` ontbreekt. Als het beeldscherm alleen gesynchroniseerde presentatie ondersteunt, blijft `FIFO` actief en meldt het menu dat. De console toont de actieve presentatiemodus. De benchmarks blijven zonder VSync draaien.
+
+De profiler ververst ongeveer vier keer per seconde. De frametijd meet het interval tussen rendercallbacks. `Main thread CPU` omvat streaming, mesh-uploads en Vulkan-opname en -submit. Fence-, acquire- en presentwachttijd vallen buiten die waarde. `GPU frame` komt uit Vulkan-timestamps en bevat ook het tekenen van de overlay.
+
+`Selected` telt chunks en tegels uit de LOD-selectie. `Drawn` en `Terrain triangles` tellen de terreinmeshes die de frustumculling doorlaten, inclusief de laatst voltooide GPU-framegegevens in GPU-modus. `Terrain draw calls` telt Vulkan-aanroepen, waarbij één indirecte aanroep meerdere terreinmeshes kan tekenen. De RAM-waarde meet het werkgeheugen van het proces. `Vulkan device local` telt eigen Vulkan-allocaties in device-local geheugen. Allocaties van de driver en swapchain vallen daarbuiten. De GC-regel toont het allocatietempo en het aantal Gen0-collecties per sample-interval.
+
+Met F4 kan de profiler tijdens het vliegen meten, ook als de F3-overlay verborgen is. Na afloop staat de CSV onder `artifacts/profiler/` en verschijnt het volledige pad in de console. Elke rij bevat het frame-interval, de camerapositie, streamingcijfers, CPU-tijd, de beschikbare GPU-tijd van het vorige frame, geheugen en wijzigingen in GC-tellers. De opname registreert ook de actieve presentatiemodus.
+
+De F4-CSV splitst de hoofdthread op in detailvensterbeheer, planning van detail- en LOD-jobs, verwerking van hun resultaten, LOD-planning en zichtselectie, mesh-uploads, bufferbeheer, Vulkan command recording en submit. Elke fase heeft kolommen voor wandtijd en bytes gealloceerd door de hoofdthread. Bufferbeheer zit in de upload- of recordingtijd. Bij groei van de vertexarena toont de CSV apart de allocatie, vrijgave, transfergrootte en het opnemen van de GPU-kopie. Op de volgende rij staan de GPU-tijd van de transfer en de wachttijd op de fence van de volledige framesubmit. Swapchainherbouw heeft een eigen kolom.
+
+De CSV meet ook het uitlezen van GPU-gegevens, het verzamelen van tellers, het opbouwen en tekenen van de overlay en het toevoegen van een captureframe. `main_thread_alloc_bytes` meet de hoofdthread tot en met het verzamelen van de tellers en de eventuele overlay-update. `capture_sample_alloc_bytes` meet het opslaan van het huidige sample apart. `allocated_bytes` blijft de benaderde allocatie van het hele proces sinds het vorige sample. `frame_ms` kijkt terug naar het vorige renderinterval. Vergelijk een uitschieter daarom ook met de fasetimings van de voorgaande rij.
+
+Vergelijk de profiler-overhead met `dotnet run -c Release -- --profiler-benchmark off`. Herhaal met `overlay`, `capture` en `both`. Elke stand vraagt een venster van 3440 × 1440 aan en draait standaard dezelfde route van 1.500 frames met een softwarecap van 100 FPS. Voeg `capped` of `uncapped` toe om twee seconden stilstand en zes seconden snelle vlucht af te spelen met of zonder softwarecap. Beide standen gebruiken VSync uit. De werkelijke framebufferafmetingen staan in de samenvatting onder `artifacts/benchmarks/`. `capture` en `both` leveren daarnaast de gedetailleerde CSV.
+
+De interactieve demo reserveert bij het opstarten plek voor 65.536 profilerframes en bouwt de overlaypipeline voor het eerste gebruik op. F4 stopt na 15 seconden of zodra de opslag vol is. Een worker schrijft daarna de CSV. Zolang die export loopt, blijft de gereserveerde opslag bij die opname.
+
+Herhaal de profilerroute voor 103 × 103 detailchunks met `dotnet run -c Release -- --profiler-benchmark both uncapped --detail-radius 51`. De meting begint zodra het hele detailvenster en de benodigde LOD-tegels klaar zijn. Voeg na `capped` of `uncapped` `gpu` toe voor een reguliere meting met GPU-frustumculling en indirecte draws. Met `verify` worden de GPU-commando's en bytes van gemigreerde meshes gecontroleerd. De controles tellen mee in de frametijd van de verificatierun.
+
+Met `--streaming-study` meet dezelfde route ook de initiële vulling en het herstel na de vlucht. Het herstel begint op de eindpositie van de route en eindigt als detail en LOD klaar zijn. De samenvatting onderscheidt residentie van afgeronde meshing en bevat worker- en wachttijden per taaksoort. Die tijden kunnen overlappen met elkaar en met het renderen. De CSV splitst het opbouwen, opruimen en sorteren van de detail- en LOD-planning verder uit.
+
+Met `--streaming-stage` kun je de vier uitvoeringen op dezelfde route meten. `reference` gebruikt de volledige plannen, `detail` voegt het incrementele detailvenster toe, `lod` voegt de incrementele quadtree toe en `batched` verplaatst streaming naar het updatepad. De profilerbenchmark gebruikt standaard `reference`, de interactieve demo `batched`. Voor een vergelijking op 30, 60 of 100 FPS geef je die waarde op in plaats van `uncapped`; VSync blijft uit. Bijvoorbeeld `dotnet run -c Release -- --profiler-benchmark both 30 gpu --detail-radius 51 --streaming-study --streaming-stage batched`.
+
+In `batched` wordt streaming door maximaal 240 vensterupdates per seconde aangestuurd. Er staan maximaal 12 detailjobs en 8 LOD-jobs tegelijk uit. Resultaten komen gedoseerd in de rendererwachtrij, met maximaal 64 wachtende mesh-updates met vertexdata. Verwijderingen worden apart als lege updates doorgegeven. De vensterupdates en Vulkan-rendering blijven op dezelfde thread en wachten niet op onvoltooide jobs. Met `--planner-smoke` vergelijk je de incrementele planners met de volledige planners, inclusief revisies, de zichtbare selectie en vertexdata na een grensbewerking.
+
+Het venster beweegt ook over negatieve wereldcoördinaten. Generatie en meshing van de detailchunks draaien op workers. Bij een edit krijgen de eigen chunk en relevante buurmeshes voorrang.
+
+Buiten het bewerkbare venster begint direct LOD 1 met voxels van 2 × 2 × 2. Verderop verdubbelt elk niveau de zijde in alle drie de assen, tot 64 × 64 × 64 op LOD 6. De grove meshes reiken tot 2.048 voxel-eenheden rond de camera. Tijdens het laden kan de planner een grovere tegel blijven tonen tot de fijnere meshes klaar zijn. De mesher voegt coplanaire buitenvlakken samen. Verfijning en terugschakelen hebben verschillende drempels.
+
+De bezetting van een grove voxel wordt bepaald over een 3D-volume. LOD 1 en 2 tellen alle onderliggende kolommen. Grovere niveaus nemen vaste steekproeven van de generator en verwerken de opgeslagen edits. Een holte of overhang blijft zichtbaar als het verschil groot genoeg is voor het gekozen raster. De onderste kubus op LOD 6 loopt van Y = −32 tot Y = 32, zodat de grove representatie van een wereld met 48 voxels hoogte een volledige kubus houdt.
+
+Elk zichtbaar vlak krijgt een eigen materiaal. De LOD-berekening laat het blootgestelde bronoppervlak in dezelfde richting stemmen. Als er voor een grof vlak geen blootgesteld bronoppervlak in het zoekgebied zit, gebruikt het de dichtstbijzijnde vaste voxels op de bemonsterde lijnen. Een materiaal wint op aantal stemmen. Bij gelijke stand beslist het materiaal-ID. Vlakken met hetzelfde materiaal kunnen nog samen één greedy quad vormen. Bewerkte gebieden en bronvlakken aan een bewerkte buurgrens worden preciezer bemonsterd. Zie de [materiaalvergelijking](docs/benchmarks/2026-11-29-surface-materials/README.md) voor de gemeten kosten.
+
+Gras en aarde krijgen kleurvariatie over meerdere chunks vanuit dezelfde wereldcoördinaten. Fijne voxeltinten vervagen op grote pixelafdrukken. Lichte afstandsnevel brengt het verre terrein geleidelijk dichter bij de kleur van de lucht.
+
+`World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. `Graphics/` bouwt uit het register het shaderpalet en tekent de meshes. De materiaal-ID’s in saves zijn stabiel. Nieuwe registraties krijgen een vrij ID tussen 1 en 255.
+
+Meet de afzonderlijke Alpine-route met `dotnet run -c Release -- --alpine-benchmark` en herhaal met `--detail-radius 8` voor 17 × 17 chunks. De samenvatting bevat geometrie, gealloceerde mesh- en arenabytes, CPU- en GPU-tijd, frametijden en streamingcijfers. Vier edits meten de tijd vanaf `Edit` tot de eerste succesvol gepresenteerde frameaanroep met de gecontroleerde gewijzigde mesh. De meting eindigt bij de Vulkan-aanroep en omvat de fysieke schermpresentatie niet. `--alpine-smoke` controleert determinisme, meshdekking en savegegevens.
+
+## Werelden opslaan
+
+`dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.
+
+Kies voor een tweede wereld een apart bestand. Voor een nieuw bestand kun je ook generator `flat` kiezen.
+
+~~~powershell
+dotnet run -- --world saves/flat.json --generator flat
+dotnet run -- --world saves/flat.json
+~~~
+
+Het versiegebonden JSON-bestand bevat de seed, generator-ID en -versie, chunkafmetingen en alleen gewijzigde voxels. Een verwijderde voxel staat als lucht in de wijzigingen. Laden past die wijzigingen toe voordat de eerste mesh wordt gebouwd. Er kan één schrijfsessie per save openstaan. De benchmarks en grafische smoketests gebruiken tijdelijke werelden in geheugen.
+
+## Smoke test
+
+~~~powershell
+dotnet run -c Release -- --smoke
+~~~
+
+De test gebruikt een verborgen venster en een echte Vulkan-swapchain. Hij controleert of greedy meshing alle zichtbare vlakken behoudt bij een vlakke plaat, gemengde materialen en chunkgrenzen. De test presenteert terreinframes, verwijdert een voxel op een chunkhoek en wijzigt de venstergrootte. Met de Khronos-validation layer geïnstalleerd kun je hem ook met Vulkan-validatie draaien.
+
+~~~powershell
+$env:VOXELITH_VULKAN_VALIDATION = '1'
+try {
+    dotnet run -c Release -- --smoke
+} finally {
+    Remove-Item Env:VOXELITH_VULKAN_VALIDATION
+}
+~~~
+
+De streamingsmoketest controleert negatieve chunkgrenzen, een edit terwijl een oudere mesh in behandeling is, het lossen van chunks en het herstellen van edits bij terugkeer.
+
+~~~powershell
+dotnet run -c Release -- --stream-smoke
+~~~
+
+De savesmoketest gebruikt afzonderlijke processen en tijdelijke bestanden onder `obj/`. Hij controleert autosave, beide generatoren, edits aan weerszijden van een chunkgrens en het behoud van de vorige save bij een schrijffout en een abrupt afgebroken schrijfproces.
+
+~~~powershell
+dotnet run -c Release -- --save-smoke
+~~~
+
+## Benchmark
+
+Start tien identieke Release-runs met PowerShell 7.
+
+~~~powershell
+./Benchmarks/Run-BenchmarkSuite.ps1
+~~~
+
+Voor één run kun je hetzelfde benchmarkpad rechtstreeks starten.
+
+~~~powershell
+dotnet run -c Release -- --benchmark
+~~~
+
+Deze benchmark draait het oorspronkelijke vaste terrein van 96 × 48 × 96 voxels, met seed 1337 in een verborgen Vulkan-venster op 1920 × 1080. Na één opwarmronde volgen acht gemeten rondes van 480 frames. In elke ronde staat de camera stil, vliegt hij rond het terrein en voert de route zes edits uit. Die verwijderen en herstellen een voxel binnen een chunk, op een rand en op een hoek. Elke herplaatsing herstelt het oorspronkelijke materiaal.
+
+De benchmark schakelt VSync en de render- en updatecaps van de app uit. De swapchain vereist `VK_PRESENT_MODE_IMMEDIATE_KHR`. Als de surface die modus niet aanbiedt, stopt de benchmark met een foutmelding. Draai de reeks met Vulkan-validatie uit. De meting gebruikt nog het prototype met één ingediend frame tegelijk en meet geen fysieke schermpresentatie of inputvertraging. [Vulkan-presentatiemodi](https://docs.vulkan.org/refpages/latest/refpages/source/VkPresentModeKHR.html)
+
+Elke run schrijft `frames.csv` en `summary.json` naar een eigen map onder `artifacts/benchmarks/`. De reeks schrijft ook `suite-summary.json` met percentielen per run en over alle frames, plus `gc-frames.csv` met de frames waarin de GC-tellers veranderden.
+
+| Metriek | Meetgrens |
+| --- | --- |
+| `frame_ms` | Wandtijd van renderstart tot renderstart, inclusief wachttijd en werk tussen frames |
+| `cpu_work_ms` | Wandtijd van CPU-werk vóór de renderer, uploads en Vulkan record/submit |
+| `cpu_sync_calls_ms` | Wandtijd in de aanroepen voor de vorige fence, image acquire en present |
+| `gpu_commands_ms` | GPU-timestamps rond de framecommando's, inclusief beeldtransities |
+| `edit_cpu_ms` | Som van voxelmutatie, remeshing en CPU-upload op een editframe |
+| `gc_gen0`, `gc_gen1`, `gc_gen2`, `gc_pause_ms` | Verschil in de procestellers tussen twee renderstarts. De generatietellers kunnen overlappen. |
+
+CPU-werktijd is gemeten wandtijd in die scopes. GPU- en CPU-werk kunnen overlappen. GC-tellers koppelen activiteit aan een frame-interval en geven geen precieze pausestart of bewijs voor de oorzaak van een piek. p99,9 gebruikt de nearest-rank-methode. Bij minder dan duizend samples valt deze waarde samen met het maximum. Gebruik de gepoolde cijfers voor een fijnere vergelijking van de frametijdstaart. [GC.CollectionCount](https://learn.microsoft.com/dotnet/api/system.gc.collectioncount) · [GC.GetTotalPauseDuration](https://learn.microsoft.com/dotnet/api/system.gc.gettotalpauseduration)
+
+De tien referentieruns staan bij de [uncapped nulmeting](docs/benchmarks/2026-11-29-uncapped-v2/README.md). De twee eerdere runs staan bij de [FIFO-nulmeting](docs/benchmarks/2026-11-29-terrain-baseline-v1/README.md).
+
+### Streamingbenchmark
+
+~~~powershell
+dotnet run -c Release -- --stream-benchmark
+~~~
+
+Deze tweede route vliegt uit het oorspronkelijke terrein naar negatieve en positieve X-coördinaten en terug. Onderweg verwijdert hij een voxel aan de rand van het laadvenster, lost de chunk, verifieert de wijziging na herladen en zet de voxel terug. Elke run registreert 2.640 frames in `artifacts/benchmarks/streaming-*/`. De CSV bevat frametijd, GPU-tijd, CPU-tijd voor het laadvenster en uploads, actieve chunks, uitstaande jobs en uploadaantallen. Gemeten meshgeheugen is de omvang van de Vulkan-allocaties voor resident chunkmeshes aan het einde van een renderframe.
+
+De eerste twee metingen staan bij de [streamingvlucht](docs/benchmarks/2026-11-29-streaming-v1/README.md). De [meshingvergelijking](docs/benchmarks/2026-11-29-greedy-meshing/README.md) bevat dezelfde route vóór en na de shaderwijziging en greedy meshing.
+
+### LOD-benchmark
+
+~~~powershell
+dotnet run -c Release -- --lod-benchmark
+~~~
+
+Deze route schakelt de terrein-LOD van de interactieve demo in. Hij verwijdert een voxel, vliegt naar twee posities op afstand en controleert dat de grove mesh de opgeslagen editdata gebruikt. Terug bij de edit verifieert de route de oorspronkelijke voxelresolutie. Ook dekking op 2.048 voxel-eenheden, gemengde LOD-randen en de gezamenlijke uploadlimiet worden gecontroleerd. De resultaten komen onder `artifacts/benchmarks/lod-*/`. De [oorspronkelijke LOD-meting](docs/benchmarks/2026-11-29-lod-v1/README.md) gebruikte een hoogteveld.
+
+De interactieve demo gebruikt standaard CPU-frustumculling. Beide renderpaden gebruiken gedeelde vertexopslag. Voor het GPU-pad vult een Vulkan-computepass de buffer met indirecte draw-commando's. De metingen per modus staan in de [cullingvergelijking](docs/benchmarks/2026-11-29-gpu-culling/README.md).
+
+~~~powershell
+dotnet run -c Release -- --lod-benchmark unculled
+dotnet run -c Release -- --lod-benchmark cpu
+dotnet run -c Release -- --lod-benchmark gpu
+dotnet run -c Release -- --lod-benchmark verify
+~~~
+
+`verify` vergelijkt de GPU-commando's na de framefence met de CPU-referentie. Gebruik de modi `cpu` en `gpu` voor de prestatievergelijking.
+
+Om zelf te vliegen met het GPU-pad zet je de rendererkeuze voor die start.
+
+~~~powershell
+$env:VOXELITH_TERRAIN_RENDERER = 'gpu'
+try {
+    dotnet run -c Release
+} finally {
+    Remove-Item Env:VOXELITH_TERRAIN_RENDERER
+}
+~~~
+
+Het interactieve GPU-pad valt terug op CPU-culling als het Vulkan-apparaat de vereiste graphics/compute-queue of indirecte draw-features mist.
