@@ -7,7 +7,7 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 | Onderdeel | Huidige stand |
 | --- | --- |
 | Laatste mijlpaal | Fase 4. `vertical` selecteert volumetrische LOD-bricks binnen de XZ-quadtree en wisselt de volledige 3D-dekking na upload. [Volumetrische LOD](docs/volumetric-lod.md) |
-| Verificatie | `--volume-smoke` controleert alle zes resolutiegrenzen, coverage bij uitgestelde uploads, teleports, verouderde revisies en v2-edits. De Vulkan-route vergelijkt 4.096 met 65.536 voxels wereldhoogte. |
+| Verificatie | De naadcorrectie is op 30 november 2026 handmatig geaccepteerd. De driehoekige gaten waren verdwenen en tijdens de playtest zijn geen nieuwe visuele problemen gezien. `--volume-smoke` controleert onder meer driehoekdekking op alle zes resolutiegrenzen en dekking bij uitgestelde uploads. [Acceptatieverslag](docs/volumetric-lod.md#handmatige-acceptatie-van-de-naadcorrectie) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine houden standaard kolomstreaming, quadtree-LOD en v1-saves. Sectie-native werelden gebruiken v2 en lokale volumetrische LOD op niveaus 0–3. |
 | Huidige grenzen | Het zichtvolume is lokaal begrensd. Na een teleport naar een verre bestemming kan de eerste grove publicatie op zich laten wachten. De grove selectie gebruikt vaste afstandsdrempels. |
 | Volgende ontwerpkeuzes | Error-based LOD, lokale sectiepaletten en bredere globale materiaal-ID’s blijven afzonderlijke mijlpalen. |

@@ -127,8 +127,9 @@ internal static class Mesher
             bool positive = (direction & 1) == 0;
             var a = origin + face.Axis * plane + face.U * (u * step) + face.V * (v * step);
             var b = a + face.U * (width * step);
-            var d = a + face.V * (height * step);
-            var c = b + face.V * height;
+            var vEdge = face.V * (height * step);
+            var d = a + vEdge;
+            var c = b + vEdge;
             if (!positive)
                 (b, d) = (d, b);
 

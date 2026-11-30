@@ -29,6 +29,14 @@ Bij een edit in een ongewijzigde selectie bouwen alleen de getroffen leaves en h
 
 `--volume-smoke` controleert alle zes naden met bezetting op een gemengd raster. De test houdt uploads tegen om te verifiëren dat de vorige selectie actief blijft en telt elk bijbehorend 16³-gebied eenmaal bij verfijnen en coarsenen. Dezelfde test controleert geometrie rond een grot, oppervlaktematerialen per zijde, een zwevend platform in de echte generator, negatieve wereldgrenzen, snelle richtingsveranderingen, een teleport, verouderde resultaten en v2-edits aan weerszijden van een verticale resolutiegrens.
 
+### Handmatige acceptatie van de naadcorrectie
+
+Op 30 november 2026 heeft de gebruiker de gecorrigeerde volumetrische LOD uitgebreid handmatig getest. De eerder waargenomen driehoekige gaten waren verdwenen. Tijdens deze playtest zag de gebruiker geen nieuwe visuele problemen.
+
+De greedy mesher past nu dezelfde rasterstap toe op alle hoeken van een grensvlak. De aparte regressietest controleert de uitgegeven driehoeken op alle zes zijden, met gelijke en gemengde LOD-niveaus, een getrapte rotswand en terrein uit `vertical`. De test vond vóór de correctie ontbrekende dekking op een LOD 2/1-naad en slaagde na de correctie. De oorspronkelijke fase 4-metingen hieronder blijven de historische benchmarkreferentie.
+
+### Testopdrachten
+
 ~~~powershell
 dotnet build -c Release
 dotnet exec bin/Release/net10.0/Voxelith.dll --volume-smoke

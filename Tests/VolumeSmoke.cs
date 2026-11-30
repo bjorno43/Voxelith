@@ -10,10 +10,11 @@ internal static class VolumeSmoke
     public static int Run()
     {
         VerifySeams();
+        VolumeSeamGeometrySmoke.Run();
         VerifySampling();
         VerifyPublication();
         VerifySave();
-        Console.WriteLine("Volume smoke passed: six mixed-resolution seams, signed bounds, atomic coverage, " +
+        Console.WriteLine("Volume smoke passed: triangle coverage on six LOD seams, signed bounds, atomic coverage, " +
             "reversals and teleports, stale work, and v2 seam edits.");
         return 0;
     }

@@ -46,8 +46,9 @@ cullingmodus, presentatiemodus, cap en resolutie.
 GIT EN SECTIEMIGRATIE
 
 Branch codex/vertical-sections. Fase 2 eindigde op 623677d. Checkpoint 180192b
-bevat de afsluitreparatie en b51a721 de onafhankelijke sectiestreaming.
-Fase 4 volgt als "Phase 4: publish volumetric LOD coverage".
+bevat de afsluitreparatie, b51a721 de onafhankelijke sectiestreaming en
+3bbd5b6 de volumetrische LOD. De naadcorrectie heeft het aparte checkpoint
+"Fix volumetric LOD seam triangle coverage".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -114,6 +115,14 @@ De zes grensvlakken worden op een gemeenschappelijk raster bepaald. Alleen
 de solide kant publiceert waar aan de andere zijde lucht zit. Een edit
 invalideert de betrokken bricks en hun grensmeshes. De vertexarena en
 compute-culling zijn hergebruikt.
+
+De greedy mesher gebruikte voor één hoek van een grof grensvlak een
+verkeerde schaal. De correctie herstelt de rechthoekige voxelvlakken.
+--volume-smoke controleert de werkelijke driehoekdekking bij gelijke en
+gemengde LOD-niveaus op alle zes zijden. Op 30 november 2026 bevestigde de
+gebruiker na een uitgebreide handmatige playtest dat de eerder waargenomen
+driehoekige gaten waren verdwenen. Tijdens die test zijn geen nieuwe
+visuele problemen gezien. Zie docs/volumetric-lod.md voor het verslag.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de
