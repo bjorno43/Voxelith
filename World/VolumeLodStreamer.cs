@@ -61,6 +61,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     public int InFlight => generation.Count + meshing.Count;
     private int WorkLimit => settings?.Workers ?? JobLimit;
     public int ResidentGrids => grids.Count;
+    public IEnumerable<VolumeBrick> ResidentBricks => grids.Keys;
     public bool Covers(SectionCoord section) => activeCut?.At(section) != null;
     public long GridPayload => grids.Values.Sum(grid => (long)grid.PayloadBytes);
     public int ActiveCount => active.Count;

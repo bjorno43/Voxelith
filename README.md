@@ -93,14 +93,15 @@ Het standaardvenster is 7 × 7 × 7 secties. Gebruik F6/F7 voor XZ (radius 0–1
 
 De wereld `vertical` gebruikt volumetrische LOD rond het detailvenster. De nieuwe selectie wisselt als geheel nadat de meshes en lege resultaten klaar zijn. Het zichtbereik is lokaal begrensd. Na een verre teleport kan de bestemming nog onbedekt zijn totdat de eerste grove selectie klaar is. Raycasts voor edits blijven beperkt tot bekende detaildata. [Volumetrische LOD en naden](docs/volumetric-lod.md)
 
-Gebruik `--volume-lod6` voor de experimentele volumetrische LOD 0–6 in `vertical`. De onafhankelijke opties `--lod-horizontal` en `--lod-vertical` verwachten afstanden in voxels. De standaardwaarden zijn 2.048 horizontaal en 512 boven en onder de camera. `--volume-jobs` stelt het aantal volumewerkjobs tussen 1 en 8 in. De detailradius gebruikt de bestaande opties.
+Gebruik `--volume-lod6` voor volumetrische LOD 0–6 in `vertical`, Hills, Flat en Alpine. De onafhankelijke opties `--lod-horizontal` en `--lod-vertical` verwachten afstanden in voxels. De standaardwaarden zijn 2.048 horizontaal en 512 boven en onder de camera. `--volume-jobs` stelt het aantal volumewerkjobs tussen 1 en 8 in. De detailradius gebruikt de bestaande opties. Je kunt dezelfde v1-save openen met beide renderpaden.
 
 ~~~powershell
 dotnet run -c Release -- --world saves/vertical.json --generator vertical --volume-lod6 --lod-horizontal 2048 --lod-vertical 512
+dotnet run -c Release -- --world saves/alpine.json --generator alpine --volume-lod6
 dotnet run -c Release -- --volume-sight --volume-lod6
 ~~~
 
-De optionele sectiemodus voor Hills, Flat en Alpine gebruikt de detailweergave uit fase 3. Zonder die optie behouden deze werelden hun bestaande quadtree-LOD.
+Voor Hills, Flat en Alpine blijft kolomstreaming met quadtree-LOD de standaard. Alleen `--vertical-radius` activeert de sectieweergave uit fase 3. Voor de vergelijking tussen beide LOD-paden is er de [compatibiliteitsbenchmark](docs/benchmarks/2026-11-30-legacy-volume/README.md).
 
 ## Werelden opslaan
 

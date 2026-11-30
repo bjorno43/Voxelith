@@ -12,6 +12,7 @@ internal static class VolumeSmoke
         VerifySeams();
         VolumeSeamGeometrySmoke.Run();
         VolumeLod6Smoke.Run();
+        LegacyVolumeSmoke.Run();
         VerifySampling();
         VerifyPublication();
         VerifySave();
@@ -117,9 +118,12 @@ internal static class VolumeSmoke
         var focus = new SectionCoord(-4, -8, 2);
         var box = Box(focus, 0);
         var clipped = new VolumeCut(focus, box, bounds, false);
+        var boundaries = new VolumeWorldBoundary(bounds);
         foreach (var volume in clipped.Leaves)
-            Require(volume.Level == 0 || (volume.Origin.Y >= bounds.MinY &&
-                volume.Origin.Y + volume.Size <= bounds.MaxYExclusive), "A coarse cell crossed an explicit world boundary.");
+            if (boundaries.Layout(volume) is { } bands)
+                foreach (var band in bands)
+                    Require(band.Y >= bounds.MinY && band.End <= bounds.MaxYExclusive,
+                        "A coarse cell crossed an explicit world boundary.");
         Require(clipped.At(new(focus.X, bounds.FirstSectionY - 1, focus.Z)) == null,
             "The cut included an out-of-world section.");
         for (int i = 0; i < 8; i++)

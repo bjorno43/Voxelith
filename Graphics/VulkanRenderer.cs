@@ -295,6 +295,8 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
 
     public int PendingMeshCount => pendingMeshes.Count;
     public Action<long>? OnVolumeMeshUploaded { get; set; }
+    public Action<ChunkCoord>? OnColumnMeshUploaded { get; set; }
+    public Action<LodTile>? OnLodMeshUploaded { get; set; }
     public ulong TerrainArenaLimit { get; set; } = uint.MaxValue * 16ul;
 
     public void SetMesh(ChunkCoord coord, Vertex[] vertices) => pendingMeshes[MeshKey.Fine(coord)] = vertices;
@@ -315,6 +317,24 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     public bool HasSectionMesh(SectionCoord coord) => meshes.ContainsKey(MeshKey.Section(coord)) &&
         !pendingMeshes.ContainsKey(MeshKey.Section(coord));
     public bool HasVolumeMesh(VolumeMesh mesh) => meshes.ContainsKey(MeshKey.Volume(mesh));
+    public ulong MeasureSelectedMeshBytes(LodDrawList cut)
+    {
+        ulong bytes = 0;
+        if (cut.Volumes is { } volumes)
+            foreach (var volume in volumes)
+                Add(MeshKey.Volume(volume));
+        foreach (var tile in cut.Tiles)
+            Add(MeshKey.Coarse(tile));
+        foreach (var column in cut.Chunks)
+            Add(MeshKey.Fine(column));
+        return bytes;
+
+        void Add(MeshKey key)
+        {
+            if (meshes.TryGetValue(key, out var mesh))
+                bytes += mesh.AllocationBytes;
+        }
+    }
     public void SetLodMesh(LodTile tile, Vertex[] vertices) => pendingMeshes[MeshKey.Coarse(tile)] = vertices;
     public int MeshCount => meshes.Count;
     public ulong MeshMemoryBytes { get; private set; }
@@ -346,6 +366,10 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             meshes[coord] = replacement;
             if (coord.VolumeId != 0)
                 OnVolumeMeshUploaded?.Invoke(coord.VolumeId);
+            else if (coord.Level >= 0)
+                OnLodMeshUploaded?.Invoke(LodTile.At(coord.Origin, coord.Level));
+            else if (coord.Level == -1)
+                OnColumnMeshUploaded?.Invoke(coord.Origin);
             MeshMemoryBytes += replacement.AllocationBytes;
         }
         pendingMeshes.Clear();

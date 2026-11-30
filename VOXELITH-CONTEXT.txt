@@ -47,8 +47,10 @@ GIT EN SECTIEMIGRATIE
 
 Branch codex/vertical-sections. Fase 2 eindigde op 623677d. Checkpoint 180192b
 bevat de afsluitreparatie, b51a721 de onafhankelijke sectiestreaming en
-3bbd5b6 de volumetrische LOD. De naadcorrectie heeft het aparte checkpoint
-"Fix volumetric LOD seam triangle coverage".
+3bbd5b6 de volumetrische LOD en 4689176 mijlpaal A (LOD 0–6). De
+naadcorrectie heeft het aparte checkpoint "Fix volumetric LOD seam triangle
+coverage". Mijlpaal B heeft het checkpoint "Milestone B: unify legacy
+worlds with volumetric LOD".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -131,8 +133,19 @@ Hoge niveaus wegen edits één keer mee in hun begrensde steekproef.
 --volume-sight controleert met Vulkan-dieptebuffer dat LOD 6 ook in het
 volledige beeld op ruim twee kilometer zichtbaar is, axiaal en diagonaal.
 Zie docs/volumetric-lod.md voor de matrix, budgetten en implementatiegrenzen.
-B (wereldgrenscellen en bestaande werelden) en C (lokale publicatie)
-volgen als afzonderlijke mijlpalen.
+
+Mijlpaal B voegt de opt-in toe aan Hills, Flat en Alpine. Grove bricks
+houden hun nominale afmetingen. Aan de echte Y-grens liggen dyadische
+lagen met kubische cellen en maximaal 2:1 tussen opeenvolgende lagen
+en vlakburen. In Hills en Flat gebruikt een verre brick een laag van
+32 en een van 16 voxels. De grensmesher verwerkt beide effectieve
+celgroottes. De generator-adapter behoudt de oorspronkelijke detaildata
+en gebruikt echte blootgestelde boven- en ondermaterialen bij grove
+steekproeven. Beide paden gebruiken dezelfde v1-save en het kolompad
+blijft standaard. Zie docs/benchmarks/2026-11-30-legacy-volume/README.md
+voor de vergelijkingsroute, GPU-metingen en grenzen van de visuele
+verificatie. C vergelijkt lokale atomaire wijzigingsgroepen met de
+volledige partitiewisseling uit A en B.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de

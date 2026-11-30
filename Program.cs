@@ -76,6 +76,16 @@ if (args is ["--volume-sight"])
     }
     return VolumeSightSmoke.Run(seed, sight, detailRadius, verticalRadius);
 }
+if (args is ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "volume"] or
+    ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "volume", "verify"])
+{
+    if (detailRadius > SectionStreamer.MaxHorizontalRadius || volumeSettings.HasValue)
+    {
+        Console.Error.WriteLine("The comparison benchmark uses fixed LOD distances and a supported detail radius.");
+        return 2;
+    }
+    return LegacyVolumeBenchmark.Run(seed, args[1], args[2] == "volume", detailRadius, verticalRadius, args.Length == 4);
+}
 if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
     ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress"])
 {
@@ -153,7 +163,7 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
-    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress] or --volume-sight");
+    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
     Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>]");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
@@ -169,9 +179,9 @@ if (!interactive && verticalArgument >= 0)
     Console.Error.WriteLine("--vertical-radius is available in interactive worlds and the vertical benchmark.");
     return 2;
 }
-if (volumeSettings.HasValue && (!interactive || requestedGenerator is not (null or DemoWorlds.Vertical)))
+if (volumeSettings.HasValue && !interactive)
 {
-    Console.Error.WriteLine("--volume-lod6 requires a vertical world, --volume-benchmark or --volume-sight.");
+    Console.Error.WriteLine("--volume-lod6 requires an interactive world, --volume-benchmark or --volume-sight.");
     return 2;
 }
 if (!interactive && profilerBenchmarkMode == null && selectedStage.HasValue)
@@ -205,12 +215,8 @@ if (interactive)
     }
 }
 using var session = openedSession;
-if (volumeSettings.HasValue && session?.Definition.GeneratorId != DemoWorlds.Vertical)
-{
-    Console.Error.WriteLine("--volume-lod6 currently supports only the vertical generator.");
-    return 2;
-}
-bool sectionStreaming = session != null && (session.Terrain.RequiresSectionStreaming || verticalArgument >= 0);
+bool sectionStreaming = session != null && (session.Terrain.RequiresSectionStreaming || verticalArgument >= 0 ||
+    volumeSettings.HasValue);
 if (sectionStreaming && (detailRadius > SectionStreamer.MaxHorizontalRadius || selectedStage.HasValue))
 {
     Console.Error.WriteLine($"Section streaming uses the update path and supports a horizontal radius of at most {SectionStreamer.MaxHorizontalRadius}.");

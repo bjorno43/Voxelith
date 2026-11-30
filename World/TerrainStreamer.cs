@@ -49,6 +49,7 @@ internal sealed class TerrainStreamer(Terrain terrain, Action<ChunkCoord, Vertex
     public int DetailRadius { get; private set; } = DefaultRadius;
     public int ResidentLimit => (2 * DetailRadius + 1) * (2 * DetailRadius + 1);
     public bool IsSettled => terrain.LoadedCount == ResidentLimit && InFlight == 0 && dirty.Count == 0;
+    public long Loaded { get; private set; }
 
     public void SetDetailRadius(int radius)
     {
@@ -197,6 +198,7 @@ internal sealed class TerrainStreamer(Terrain terrain, Action<ChunkCoord, Vertex
                 continue;
 
             terrain.Load(job.Coord, data);
+            Loaded++;
             if (incremental)
                 missing.Remove(job.Coord);
             Invalidate(job.Coord);

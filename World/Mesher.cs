@@ -98,6 +98,10 @@ internal static class Mesher
         List<Vertex> vertices) => MergePlane(mask, Faces[direction] with { Width = width, Rows = width },
         direction, (direction & 1) == 0 ? size : 0, step, Vector3.Zero, vertices);
 
+    public static void AppendFace(Span<Material> mask, int direction, int width, int rows, int step, int plane,
+        Vector3 offset, List<Vertex> vertices) =>
+        MergePlane(mask, Faces[direction] with { Width = width, Rows = rows }, direction, plane, step, offset, vertices);
+
     private static void MergePlane(Span<Material> mask, Face face, int direction, int plane, int step, Vector3 origin,
         List<Vertex> vertices)
     {

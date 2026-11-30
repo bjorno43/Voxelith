@@ -50,8 +50,24 @@ internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISec
     public ITerrainGenerator Generator => generator;
     public WorldBounds Bounds => new(0, generator.Height);
     public GeneratedColumn SampleColumn(int x, int z) => generator.SampleColumn(x, z);
-    public Material Sample(Cell cell) => SampleColumn(cell.X, cell.Z).At(cell.Y);
+    public Material Sample(Cell cell) => (uint)cell.Y < generator.Height ?
+        SampleColumn(cell.X, cell.Z).At(cell.Y) : VoxelMaterial.Air;
 
+    public bool TryUniformSlab(int minY, int maxYExclusive, out Material material)
+    {
+        material = VoxelMaterial.Air;
+        return minY >= generator.Height || maxYExclusive <= 0;
+    }
+
+    public void SampleVerticalLine(int x, int z, int y, int stride, Span<Material> destination)
+    {
+        var column = SampleColumn(x, z);
+        for (int i = 0; i < destination.Length; i++)
+        {
+            int height = y + i * stride;
+            destination[i] = (uint)height < generator.Height ? column.At(height) : VoxelMaterial.Air;
+        }
+    }
     public SectionData GenerateSection(SectionCoord coord)
     {
         var origin = coord.Origin;

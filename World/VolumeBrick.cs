@@ -40,12 +40,14 @@ internal sealed class VolumeCut
     private readonly HashSet<VolumeBrick> branches = [];
     private readonly int rootLevel;
     private readonly bool balanced;
+    private readonly WorldBounds bounds;
     public IReadOnlySet<VolumeBrick> Leaves => leaves;
     public int BalanceAddedBricks { get; }
 
     public VolumeCut(SectionCoord focus, SectionBox detail, WorldBounds bounds, bool coarse,
         VolumeLodSettings? settings = null)
     {
+        this.bounds = bounds;
         balanced = settings.HasValue;
         int level = rootLevel = balanced ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel;
         int horizontal = settings is { } config ? SectionsForDistance(config.HorizontalDistance) : 8;
@@ -78,7 +80,7 @@ internal sealed class VolumeCut
 
         bool clipped = origin.Y < bounds.MinY || end > bounds.MaxYExclusive;
         int margin = brick.Level == 1 ? 0 : brick.Span / 2;
-        if (brick.Level > 0 && (clipped || (!coarse && detail.Intersects(brick, margin))))
+        if (brick.Level > 0 && ((!balanced && clipped) || (!coarse && detail.Intersects(brick, margin))))
         {
             if (balanced)
                 branches.Add(brick);
@@ -129,6 +131,8 @@ internal sealed class VolumeCut
 
     public VolumeBrick? At(SectionCoord section)
     {
+        if (section.Y < bounds.FirstSectionY || section.Y > bounds.LastSectionY)
+            return null;
         for (int level = 0; level <= rootLevel; level++)
         {
             var brick = VolumeBrick.At(section, level);

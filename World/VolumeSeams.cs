@@ -26,17 +26,29 @@ internal static class VolumeSeams
             return [];
         var vertices = new List<Vertex>();
         int scale = grid.Brick.Step;
-        if (grid.State == SectionState.Mixed)
+        if (grid.State == SectionState.Mixed && !grid.HasVariableLayers)
             Mesher.Append(new Interior(grid), vertices);
-        for (int i = 0; i < vertices.Count; i++)
-            vertices[i] = vertices[i] with { Position = vertices[i].Position * scale };
-
-        for (int side = 0; side < neighbors.Length; side++)
-            AppendSide(grid, neighbors[side], side, vertices);
         uint lod = (uint)grid.Brick.Level << Vertex.LodShift;
-        if (lod != 0)
-            for (int i = 0; i < vertices.Count; i++)
+        for (int i = 0; i < vertices.Count; i++)
+            vertices[i] = vertices[i] with { Position = vertices[i].Position * scale, Surface = vertices[i].Surface | lod };
+
+        if (grid.HasVariableLayers)
+        {
+            VolumeBandMesher.Append(grid, neighbors, vertices);
+            return vertices.ToArray();
+        }
+        for (int side = 0; side < neighbors.Length; side++)
+        {
+            int first = vertices.Count;
+            if (neighbors[side].Any(neighbor => neighbor.HasVariableLayers))
+            {
+                VolumeBandMesher.AppendBoundary(grid, neighbors[side], side, vertices);
+                continue;
+            }
+            AppendSide(grid, neighbors[side], side, vertices);
+            for (int i = first; i < vertices.Count; i++)
                 vertices[i] = vertices[i] with { Surface = vertices[i].Surface | lod };
+        }
         return vertices.ToArray();
     }
 

@@ -169,7 +169,7 @@ internal sealed class TerrainDemo : IDisposable
         }
         if (initialVerticalRadius is int verticalRadius)
         {
-            if (terrain!.RequiresSectionStreaming)
+            if (terrain!.RequiresSectionStreaming || volumeSettings.HasValue)
             {
                 renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
                 volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh, volumeSettings);

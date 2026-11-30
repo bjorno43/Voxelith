@@ -48,6 +48,7 @@ internal sealed class LodStreamer(Terrain terrain, Action<LodTile, Vertex[]> pub
     public IReadOnlySet<ChunkCoord> VisibleChunks => visibleChunks;
     public LodDrawList DrawList => new(visibleChunks, visibleTiles);
     public int TileCount => ready.Count;
+    public IEnumerable<LodTile> ResidentTiles => ready.Keys;
     public int InFlight => jobs.Count;
     public int ReadyUploads
     {

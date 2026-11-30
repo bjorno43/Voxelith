@@ -70,9 +70,13 @@ internal static class VolumeSeamGeometrySmoke
     {
         var neighbors = Enumerable.Range(0, Mesher.DirectionCount)
             .Select(index => index == side ? new[] { other } : Array.Empty<VolumeGrid>()).ToArray();
-        var mesh = VolumeSeams.Build(own, neighbors);
+        return Rasterize(VolumeSeams.Build(own, neighbors), own.Brick.Origin, origin, side, plane, size);
+    }
+
+    internal static int[] Rasterize(Vertex[] mesh, Cell meshOrigin, Cell origin, int side, int plane, int size)
+    {
         var hits = new int[size * size * 2];
-        var offset = own.Brick.Origin.Position - origin.Position;
+        var offset = meshOrigin.Position - origin.Position;
         for (int i = 0; i < mesh.Length; i += 3)
         {
             if ((mesh[i].Surface & 7) != side)

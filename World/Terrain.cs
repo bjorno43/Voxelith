@@ -22,6 +22,7 @@ internal sealed class Terrain
     public const int ChunkSize = 1 << ChunkShift;
     public const int MaxHeight = 64;
     public WorldBounds Bounds { get; }
+    public VolumeWorldBoundary VolumeBoundary { get; }
     public int WorldHeight => Bounds.MaxYExclusive - Bounds.MinY;
     private readonly Dictionary<SectionCoord, SectionData> sections = [];
     private readonly HashSet<ChunkCoord> columns = [];
@@ -44,6 +45,7 @@ internal sealed class Terrain
         if (Bounds.MinY >= Bounds.MaxYExclusive || (long)Bounds.MaxYExclusive - Bounds.MinY > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(generator), "Invalid vertical world bounds.");
         this.generator = generator;
+        VolumeBoundary = new(Bounds);
         this.retainUnloadedEdits = retainUnloadedEdits;
     }
 
