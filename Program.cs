@@ -48,6 +48,34 @@ if (verticalArgument >= 0)
     }
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
+int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
+bool hasVolumeOptions = args.Any(arg => arg is "--lod-horizontal" or "--lod-vertical" or "--volume-jobs");
+if (volumeOptIn < 0 && hasVolumeOptions)
+{
+    Console.Error.WriteLine("LOD distance and job options require --volume-lod6.");
+    return 2;
+}
+VolumeLodSettings? volumeSettings = null;
+if (volumeOptIn >= 0)
+{
+    args = [.. args[..volumeOptIn], .. args[(volumeOptIn + 1)..]];
+    if (!TakeOption(ref args, "--lod-horizontal", VolumeLodSettings.MinDistance, VolumeLodSettings.MaxHorizontal,
+            VolumeLodSettings.DefaultHorizontal, out int horizontal) ||
+        !TakeOption(ref args, "--lod-vertical", VolumeLodSettings.MinDistance, VolumeLodSettings.MaxVertical,
+            VolumeLodSettings.DefaultVertical, out int vertical) ||
+        !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
+        return 2;
+    volumeSettings = new(horizontal, vertical, jobs);
+}
+if (args is ["--volume-sight"])
+{
+    if (volumeSettings is not { HorizontalDistance: >= 2048 } sight || detailRadius > SectionStreamer.MaxHorizontalRadius)
+    {
+        Console.Error.WriteLine("The sight test requires --volume-lod6, a horizontal distance of 2048 and a supported detail radius.");
+        return 2;
+    }
+    return VolumeSightSmoke.Run(seed, sight, detailRadius, verticalRadius);
+}
 if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
     ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress"])
 {
@@ -56,8 +84,14 @@ if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
         Console.Error.WriteLine($"Section streaming supports a horizontal radius of at most {SectionStreamer.MaxHorizontalRadius}.");
         return 2;
     }
+    bool volumetric = args[0] == "--volume-benchmark";
+    if (!volumetric && volumeSettings.HasValue)
+    {
+        Console.Error.WriteLine("The section-only benchmark does not accept --volume-lod6. Use --volume-benchmark.");
+        return 2;
+    }
     return VerticalBenchmark.Run(seed, detailRadius, verticalRadius, tall: args is [_, "tall"],
-        verify: args is [_, "verify"], volumetric: args[0] == "--volume-benchmark", stress: args is [_, "stress"]);
+        verify: args is [_, "verify"], volumetric, stress: args is [_, "stress"], volumeSettings);
 }
 int studyArgument = Array.IndexOf(args, "--streaming-study");
 if (studyArgument >= 0)
@@ -119,7 +153,8 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
-    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify] or --volume-benchmark [tall|verify|stress]");
+    Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress] or --volume-sight");
+    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>]");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
@@ -132,6 +167,11 @@ if (!interactive && profilerBenchmarkMode == null && radiusArgument >= 0)
 if (!interactive && verticalArgument >= 0)
 {
     Console.Error.WriteLine("--vertical-radius is available in interactive worlds and the vertical benchmark.");
+    return 2;
+}
+if (volumeSettings.HasValue && (!interactive || requestedGenerator is not (null or DemoWorlds.Vertical)))
+{
+    Console.Error.WriteLine("--volume-lod6 requires a vertical world, --volume-benchmark or --volume-sight.");
     return 2;
 }
 if (!interactive && profilerBenchmarkMode == null && selectedStage.HasValue)
@@ -165,6 +205,11 @@ if (interactive)
     }
 }
 using var session = openedSession;
+if (volumeSettings.HasValue && session?.Definition.GeneratorId != DemoWorlds.Vertical)
+{
+    Console.Error.WriteLine("--volume-lod6 currently supports only the vertical generator.");
+    return 2;
+}
 bool sectionStreaming = session != null && (session.Terrain.RequiresSectionStreaming || verticalArgument >= 0);
 if (sectionStreaming && (detailRadius > SectionStreamer.MaxHorizontalRadius || selectedStage.HasValue))
 {
@@ -201,9 +246,24 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     benchmark ? new BenchmarkRun(seed, benchmarkOutput) : null, streamBenchmark ? new StreamingBenchmark(seed) : null,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
-    stage, sectionStreaming ? verticalRadius : null);
+    stage, sectionStreaming ? verticalRadius : null, volumeSettings);
 VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;
 return !interactive && !demo.AutomationFinished ? 1 : 0;
+
+static bool TakeOption(ref string[] arguments, string name, int min, int max, int fallback, out int value)
+{
+    value = fallback;
+    int index = Array.IndexOf(arguments, name);
+    if (index < 0)
+        return true;
+    if (index + 1 >= arguments.Length || !int.TryParse(arguments[index + 1], out value) || value < min || value > max)
+    {
+        Console.Error.WriteLine($"{name} requires an integer from {min} through {max}.");
+        return false;
+    }
+    arguments = [.. arguments[..index], .. arguments[(index + 2)..]];
+    return true;
+}
 

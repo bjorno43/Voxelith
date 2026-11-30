@@ -17,6 +17,9 @@ internal sealed unsafe partial class VulkanRenderer
     private DeviceMemory depthMemory;
     private ImageView depthView;
     private Format depthFormat;
+    private readonly bool enableDepthProbe;
+    private MappedBuffer depthProbe;
+    private bool copyDepth;
     private PipelineLayout layout;
     private Pipeline pipeline;
     private readonly bool interactivePresentation;
@@ -133,11 +136,13 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void CreateDepthImage()
     {
-        Format[] candidates = [Format.D32Sfloat, Format.D16Unorm];
+        Format[] candidates = enableDepthProbe ? [Format.D32Sfloat] : [Format.D32Sfloat, Format.D16Unorm];
+        var features = FormatFeatureFlags.DepthStencilAttachmentBit |
+            (enableDepthProbe ? FormatFeatureFlags.TransferSrcBit : 0);
         depthFormat = candidates.First(candidate =>
         {
             vk.GetPhysicalDeviceFormatProperties(physicalDevice, candidate, out var properties);
-            return (properties.OptimalTilingFeatures & FormatFeatureFlags.DepthStencilAttachmentBit) != 0;
+            return (properties.OptimalTilingFeatures & features) == features;
         });
         var info = new ImageCreateInfo
         {
@@ -149,7 +154,7 @@ internal sealed unsafe partial class VulkanRenderer
             ArrayLayers = 1,
             Samples = SampleCountFlags.Count1Bit,
             Tiling = ImageTiling.Optimal,
-            Usage = ImageUsageFlags.DepthStencilAttachmentBit,
+            Usage = ImageUsageFlags.DepthStencilAttachmentBit | (enableDepthProbe ? ImageUsageFlags.TransferSrcBit : 0),
             SharingMode = SharingMode.Exclusive
         };
         Check(vk.CreateImage(device, &info, null, out depthImage), "Create depth image");
@@ -157,6 +162,8 @@ internal sealed unsafe partial class VulkanRenderer
         depthMemory = Allocate(requirements, MemoryPropertyFlags.DeviceLocalBit);
         Check(vk.BindImageMemory(device, depthImage, depthMemory, 0), "Bind depth image memory");
         depthView = CreateImageView(depthImage, depthFormat, ImageAspectFlags.DepthBit);
+        if (enableDepthProbe)
+            depthProbe = CreateMappedBuffer((ulong)extent.Width * extent.Height * sizeof(float), BufferUsageFlags.TransferDstBit);
     }
 
     private ImageView CreateImageView(Image image, Format format, ImageAspectFlags aspect)
@@ -451,6 +458,11 @@ internal sealed unsafe partial class VulkanRenderer
             phases.OverlayRecord.End(phase);
         }
         vk.CmdEndRendering(commandBuffer);
+        if (copyDepth)
+        {
+            RecordDepthCopy();
+            copyDepth = false;
+        }
         Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.PresentSrcKhr,
             PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.BottomOfPipeBit, AccessFlags.ColorAttachmentWriteBit, 0);
         if (timed && timestampQueries.Handle != 0)
@@ -466,6 +478,41 @@ internal sealed unsafe partial class VulkanRenderer
         ulong offset = 0;
         vk.CmdBindVertexBuffers(commandBuffer, 0, 1, &buffer, &offset);
         vk.CmdDraw(commandBuffer, mesh.VertexCount, 1, 0, 0);
+    }
+
+    public void ProbeNextFrameDepth()
+    {
+        if (!enableDepthProbe)
+            throw new InvalidOperationException("The renderer has no depth probe.");
+        copyDepth = true;
+    }
+
+    // Call after Draw successfully submitted the requested frame.
+    public float[] ReadFrameDepth()
+    {
+        if (depthProbe.Address == 0)
+            throw new InvalidOperationException("The depth probe is unavailable.");
+        var fence = frameFence;
+        Check(vk.WaitForFences(device, 1, &fence, true, ulong.MaxValue), "Wait for depth readback");
+        return new ReadOnlySpan<float>((void*)depthProbe.Address, checked((int)(extent.Width * extent.Height))).ToArray();
+    }
+
+    private void RecordDepthCopy()
+    {
+        Transition(depthImage, ImageAspectFlags.DepthBit, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.TransferSrcOptimal,
+            PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit, PipelineStageFlags.TransferBit,
+            AccessFlags.DepthStencilAttachmentWriteBit, AccessFlags.TransferReadBit);
+        var region = new BufferImageCopy
+        {
+            ImageSubresource = new(ImageAspectFlags.DepthBit, 0, 0, 1),
+            ImageExtent = new(extent.Width, extent.Height, 1)
+        };
+        vk.CmdCopyImageToBuffer(commandBuffer, depthImage, ImageLayout.TransferSrcOptimal, depthProbe.Buffer, 1, &region);
+        var barrier = new MemoryBarrier
+        {
+            SType = StructureType.MemoryBarrier, SrcAccessMask = AccessFlags.TransferWriteBit, DstAccessMask = AccessFlags.HostReadBit
+        };
+        vk.CmdPipelineBarrier(commandBuffer, PipelineStageFlags.TransferBit, PipelineStageFlags.HostBit, 0, 1, &barrier, 0, null, 0, null);
     }
 
     private void Transition(Image image, ImageAspectFlags aspect, ImageLayout oldLayout, ImageLayout newLayout,
@@ -494,6 +541,8 @@ internal sealed unsafe partial class VulkanRenderer
             vk.DestroyPipelineLayout(device, layout, null);
         if (depthView.Handle != 0)
             vk.DestroyImageView(device, depthView, null);
+        DestroyMappedBuffer(depthProbe);
+        depthProbe = default;
         if (depthImage.Handle != 0)
             vk.DestroyImage(device, depthImage, null);
         if (depthMemory.Handle != 0)

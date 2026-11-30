@@ -11,6 +11,7 @@ internal static class VolumeSmoke
     {
         VerifySeams();
         VolumeSeamGeometrySmoke.Run();
+        VolumeLod6Smoke.Run();
         VerifySampling();
         VerifyPublication();
         VerifySave();

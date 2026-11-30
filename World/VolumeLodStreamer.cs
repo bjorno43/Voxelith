@@ -1,6 +1,7 @@
 namespace Voxelith.World;
 
-internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vertex[]> publish) : IDisposable
+internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vertex[]> publish,
+    VolumeLodSettings? settings = null) : IDisposable
 {
     public const int JobLimit = 8;
     public const long MeshBytesLimit = 64 * 1024 * 1024;
@@ -58,6 +59,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     public LodDrawList DrawList { get; private set; } = new([], []) { Volumes = Array.Empty<VolumeMesh>() };
     public IReadOnlySet<VolumeBrick>? Coverage => activeCut?.Leaves;
     public int InFlight => generation.Count + meshing.Count;
+    private int WorkLimit => settings?.Workers ?? JobLimit;
     public int ResidentGrids => grids.Count;
     public bool Covers(SectionCoord section) => activeCut?.At(section) != null;
     public long GridPayload => grids.Values.Sum(grid => (long)grid.PayloadBytes);
@@ -68,6 +70,9 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     public long Commits { get; private set; }
     public long Discarded { get; private set; }
     public long BudgetFallbacks { get; private set; }
+    public int PeakBalanceAddedBricks { get; private set; }
+    public long PeakActiveMeshBytes { get; private set; }
+    public int[] PeakActiveByLevel { get; } = new int[VolumeLodSettings.ExtendedRootLevel + 1];
 
     public bool IsSettled(SectionCoord focus, SectionBox detail) => stage == null &&
         activeRequest == new Request(focus, detail) && activeRevision == terrain.EditRevision &&
@@ -81,7 +86,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         var section = SectionCoord.FromCell(cell);
         editedSections.Add(section);
         observedRevision = terrain.EditRevision;
-        for (int level = 0; level <= VolumeBrick.RootLevel; level++)
+        for (int level = 0; level <= (settings.HasValue ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel); level++)
             grids.Remove(VolumeBrick.At(section, level));
         rejectedDetail = null;
         Cancel();
@@ -173,7 +178,8 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
             return update;
         }
 
-        var cut = new VolumeCut(request.Focus, request.Detail, terrain.Bounds, coarse);
+        var cut = new VolumeCut(request.Focus, request.Detail, terrain.Bounds, coarse, settings);
+        PeakBalanceAddedBricks = Math.Max(PeakBalanceAddedBricks, cut.BalanceAddedBricks);
         var target = new Stage(++nextStage, request, coarse, terrain.EditRevision, cut);
         target.Prepare(grids, cut.Leaves);
         return target;
@@ -227,7 +233,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     private void ScheduleGrids(Stage target)
     {
         int visits = 0;
-        while (InFlight < JobLimit && target.GenerationIndex < target.Ordered.Length && visits++ < MeshScanBudget)
+        while (InFlight < WorkLimit && target.GenerationIndex < target.Ordered.Length && visits++ < MeshScanBudget)
         {
             var brick = target.Ordered[target.GenerationIndex++];
             if (grids.ContainsKey(brick))
@@ -247,7 +253,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     private void ScheduleMeshes(Stage target)
     {
         int visits = 0;
-        while (InFlight < JobLimit && target.MeshIndex < target.Ordered.Length && visits++ < MeshScanBudget)
+        while (InFlight < WorkLimit && target.MeshIndex < target.Ordered.Length && visits++ < MeshScanBudget)
         {
             var brick = target.Ordered[target.MeshIndex++];
             var grid = grids[brick];
@@ -285,6 +291,13 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         activeRequest = target.Request;
         activeRevision = target.Revision;
         activeCoarse = target.Coarse;
+        PeakActiveMeshBytes = Math.Max(PeakActiveMeshBytes, target.MeshBytes);
+        Span<int> countByLevel = stackalloc int[PeakActiveByLevel.Length];
+        countByLevel.Clear();
+        foreach (var brick in active.Keys)
+            countByLevel[brick.Level]++;
+        for (int level = 0; level < countByLevel.Length; level++)
+            PeakActiveByLevel[level] = Math.Max(PeakActiveByLevel[level], countByLevel[level]);
         DrawList = DrawList with { Volumes = active.Values.Where(entry => entry.Vertices != 0)
             .Select(entry => entry.Mesh).ToArray() };
         Commits++;

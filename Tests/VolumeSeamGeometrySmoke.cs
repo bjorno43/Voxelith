@@ -8,13 +8,14 @@ internal static class VolumeSeamGeometrySmoke
 {
     public static void Run()
     {
-        foreach (var (level, neighborLevel) in new (int, int)[] { (2, 1), (3, 2), (1, 0), (1, 1), (3, 3) })
+        foreach (var (level, neighborLevel) in new (int, int)[] { (2, 1), (3, 2), (1, 0), (1, 1), (3, 3), (6, 5) })
         for (int side = 0; side < Mesher.DirectionCount; side++)
         {
             var brick = VolumeBrick.At(new(-8, -8, -8), level);
             var adjacent = brick.First.Offset(VolumeSeams.Outside(side, brick.Span, 0, 0));
             var neighbor = VolumeBrick.At(adjacent, neighborLevel);
-            var terrain = new Terrain(new SteppedCliff(brick, side));
+            int scale = 1 << Math.Max(0, neighborLevel - 2);
+            var terrain = new Terrain(new SteppedCliff(brick, side, scale));
             var grid = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material>());
             var other = VolumeGrid.Generate(terrain, neighbor, new Dictionary<Cell, Material>());
             VerifyInterface(grid, other, side);
@@ -91,8 +92,8 @@ internal static class VolumeSeamGeometrySmoke
             for (int u = (int)min.Y; u < max.Y; u++)
             {
                 // Different prime denominators keep these probes off lattice triangle edges here.
-                if (Inside(p, q, r, u + 1d / 257, v + 1d / 263)) hits[(v * size + u) * 2]++;
-                if (Inside(p, q, r, u + 256d / 257, v + 262d / 263)) hits[(v * size + u) * 2 + 1]++;
+                if (Inside(p, q, r, u + 1d / 1031, v + 1d / 1033)) hits[(v * size + u) * 2]++;
+                if (Inside(p, q, r, u + 1030d / 1031, v + 1032d / 1033)) hits[(v * size + u) * 2 + 1]++;
             }
         }
         return hits;
@@ -113,14 +114,14 @@ internal static class VolumeSeamGeometrySmoke
         _ => new(p.Z, p.X, p.Y)
     };
 
-    private sealed class SteppedCliff(VolumeBrick brick, int side) : ISectionGenerator
+    private sealed class SteppedCliff(VolumeBrick brick, int side, int scale) : ISectionGenerator
     {
-        public WorldBounds Bounds => new(-512, 512);
+        public WorldBounds Bounds => new(-4096, 4096);
 
         public Material Sample(Cell cell)
         {
             var local = Axes(side, cell.Position - brick.Origin.Position);
-            int u = (int)local.Y, v = (int)local.Z;
+            int u = (int)local.Y / scale, v = (int)local.Z / scale;
             bool beyond = (side & 1) == 0 ? local.X >= brick.Size : local.X < 0;
             // Alternating ledges and abrupt steps create exposed patches on both sides.
             int crest = beyond ? (u / 8 % 2 == 0 ? 22 : 1) + (u / 16) % 3 :

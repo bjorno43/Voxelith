@@ -76,3 +76,41 @@ De stressroute teleporteerde naar een diepe tunnel en later terug naar het platf
 De Release-build en negen smoketests slaagden. Een geautomatiseerde normale start en afsluiting van `vertical` leverde een v2-save op. De aparte volumetrische GPU-run controleerde 833.089 kandidaatcommando’s en één arenakopie. Die run, de teleporttest, de bestaande LOD-verificatieroute en de grafische smoketests leverden met de Khronos-laag actief en impliciete lagen uit nul validatiefouten en -waarschuwingen op.
 
 De ruwe meetgegevens staan onder `artifacts/benchmarks/`. De drie reguliere fase 4-runs staan in `volume-standard-3-3-20261130T210728539Z`, `volume-tall-3-3-20261130T210741596Z` en `volume-tall-7-5-20261130T210758951Z`. De stress- en verificatieruns staan in `volume-stress-3-3-20261130T210811345Z` en `volume-verify-3-3-20261130T210824390Z`. Elke map bevat een `summary.json` en `frames.csv`. De bijbehorende testlogs staan in `volume-checkpoint-20261130T220715/`, `volume-cpu-tests-20261130T220143/` en `volume-final-20261130T220440/`.
+
+## Mijlpaal A · Volumetrische LOD 0–6
+
+De opt-in `--volume-lod6` gebruikt een root van 1.024³ voxels, met per brick een 16³-raster. De 64³-voxels van LOD 6 behouden dezelfde schaal op X, Y en Z. Het pad is beschikbaar voor `vertical` en de volumebenchmark. `--lod-horizontal` accepteert 128–2.048 voxels en `--lod-vertical` 128–1.024 voxels boven en onder de camera. De planner dekt de gevraagde rechthoek af met hele roots en één sectie marge. De daadwerkelijke buitenrand kan verder liggen door die uitlijning. De far clip omvat ook de diagonale XZ-afstand en de verticale marge. Het fijnere detailvenster is onafhankelijk instelbaar.
+
+De planner splitst grovere bricks totdat elk paar vlakburen maximaal één niveau verschilt. De recursieve zoekindex bezoekt de vier kwadranten van de gedeelde zijde en levert ook bij negatieve coördinaten de aanrakingen op. Het grensraster bevat daardoor maximaal 32 × 32 vakken per zijde. De bestaande mesh- en publicatieregels gelden voor elke nieuwe partitie. Bekende lege resultaten, uploads en revisiecontrole blijven onderdeel van die wissel.
+
+Vanaf LOD 4 blijft het maximale aantal basismonsters 64³ per brick. Elke bewerkte voxel draagt zijn werkelijke bezettingsdelta één keer bij. Een edit op een steekproefpunt vervangt het materiaal voor de oppervlaktestemming. De bezettingscorrectie trekt in dat geval eerst de gewogen verandering op dat punt af. Grove bezetting en materiaalkeuze blijven benaderingen van de bronwereld. Een onbemonsterde, kleine materiaalwijziging kan op afstand wegvallen.
+
+`--volume-jobs` begrenst het configureerbare werkbudget op 1–8 volumewerkjobs. De bestaande maxima van 32.768 bricks per partitie, 64 MiB meshpayload per selectie en 256 MiB voor de arena blijven de harde grenzen. Het reguliere LOD 0–3-pad en de eerdere routes blijven direct beschikbaar. Lokale onderverdeling van grove cellen aan wereldgrenzen en compatibiliteit met de ondiepe v1-werelden horen bij mijlpaal B. De publicatie per wijzigingsgroep hoort bij mijlpaal C.
+
+~~~powershell
+dotnet run -c Release -- --volume-benchmark tall --volume-lod6 --lod-horizontal 2048 --lod-vertical 1024 --detail-radius 7 --vertical-radius 5
+dotnet run -c Release -- --volume-sight --volume-lod6
+~~~
+
+### Acceptatiematrix
+
+De 24 combinaties gebruiken `vertical-xyz-v1` met seed 1337 op de RTX 2070 SUPER, 1920 × 1080, Immediate en GPU-frustumculling. De horizontale afstanden zijn 1.024 en 2.048. De verticale afstanden zijn 256, 512 en 1.024. Per combinatie zijn de werelden van 4.096 en 65.536 voxels hoog gemeten met detailvensters van 7 × 7 × 7 en 15 × 15 × 11.
+
+| Detailvenster | XZ-afstand | Vlucht-p99 | Herstel na vlucht | Extra bricks door 2:1, piek per run | Upload tot eerste presentatie, p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 × 7 × 7 | 1.024 | 1,79–2,52 ms | 0,94–1,13 s | 420–476 | 0,45–0,56 s |
+| 7 × 7 × 7 | 2.048 | 1,64–1,79 ms | 0,78–1,07 s | 420–476 | 0,46–0,51 s |
+| 15 × 15 × 11 | 1.024 | 1,90–2,52 ms | 3,32–4,15 s | 434–504 | 1,65–2,10 s |
+| 15 × 15 × 11 | 2.048 | 1,81–2,30 ms | 3,78–4,26 s | 406–434 | 1,63–2,10 s |
+
+Over de matrix piekten de actieve partities op 5.032 bricks. De cache piekte op 9.694 roosters en 40,73 MiB logische roosterpayload. De maxima waren 26,77 MiB meshpayload per actieve selectie, 41,83 MiB gelijktijdige meshpayload en 64 MiB arenacapaciteit. Het maximum aan getekende terreintriangles per vlucht varieerde van 63.738 tot 98.250. De vlucht verwerkte gemiddeld 664–1.096 roosters en 202–410 niet-lege meshpublicaties per seconde. Er waren nul budgetfallbacks en nul vluchtframes met de camera buiten de actieve partitie. Dat kwalificeert de geteste `vertical`-routes binnen de bestaande limieten.
+
+De uploadwachttijd loopt van de CPU-kopie naar de vertexarena tot de eerste succesvolle presentatie met de mesh op de actieve tekenlijst. Deze steekproef omvat nieuwe meshes die actief werden. Lege resultaten, hergebruikte meshes en geannuleerde selecties vallen buiten die meting. De langere staart bij het brede venster is een referentie voor mijlpaal C.
+
+Het overzicht staat in `artifacts/benchmarks/volume6-matrix-20261130T224744/matrix.csv`. Elke genoemde runmap bevat zijn eigen `summary.json` en `frames.csv`. De oorspronkelijke fase 3- en fase 4-metingen blijven in hun bestaande mappen.
+
+### Zichtbewijs op twee kilometer
+
+`--volume-sight` leest de Vulkan D32-dieptebuffer uit voor zowel het volledige terreinbeeld als een tweede render met uitsluitend LOD 6. Alleen pixels met dezelfde diepte in beide beelden tellen mee. De test reconstrueert de wereldpositie en meet de horizontale afstand tot de camera. In `vertical` met seed 1337 bevestigde dit 58 zichtbare LOD 6-pixels in de axiale kijkrichting en 178 in de diagonale richting binnen 2.056–2.096 voxels. De gelogde voorbeeldpixels liggen op respectievelijk 2.067,4 en 2.056,2 voxels. De bewijsrun staat in `artifacts/benchmarks/volume6-checkpoint-20261130T225422/sight.log`.
+
+De Release-build en de volumetrische, verticale, sectie-, save-, Alpine-, planner- en grafische smoketests slaagden. Vulkan-validatie gaf nul fouten en waarschuwingen bij de zichttest, de GPU-verificatieroute, de teleporttest en de grafische smoketest. De verificatieroute gebruikte een werkbudget van vier volumewerkjobs, verifieerde 4.122.314 kandidaatcommando’s en drie arenakopieën. De regressies omvatten LOD 6/5-grensvlakken aan alle zes zijden, negatieve coördinaten, de 2:1-buurindex, sparse edits op de bezettingsdrempel en de bestaande tests voor atomaire publicatie.

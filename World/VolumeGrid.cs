@@ -69,13 +69,33 @@ internal sealed class VolumeGrid
             generator.SampleVerticalLine(origin.X + x * stride + stride / 2, origin.Z + z * stride + stride / 2,
                 origin.Y + stride / 2, stride, source.AsSpan((z * width + x) * width, width));
 
+        bool sparseEdits = brick.Level > VolumeBrick.RootLevel;
+        int sampleWeight = stride * stride * stride;
         var editedCells = new HashSet<int>();
+        var corrections = new Dictionary<int, EditCorrection>();
         foreach (var (cell, material) in edits)
         {
             int x = cell.X - origin.X, y = cell.Y - origin.Y, z = cell.Z - origin.Z;
-            editedCells.Add(Terrain.Offset(x / step, y / step, z / step));
-            if (x % stride == stride / 2 && y % stride == stride / 2 && z % stride == stride / 2)
-                source[((z / stride * width + x / stride) * width) + y / stride] = material;
+            int index = Terrain.Offset(x / step, y / step, z / step);
+            bool sampled = x % stride == stride / 2 && y % stride == stride / 2 && z % stride == stride / 2;
+            int sampleIndex = ((z / stride * width + x / stride) * width) + y / stride;
+            if (sparseEdits)
+            {
+                var previous = sampled ? source[sampleIndex] : generator.Sample(cell);
+                int delta = (material != VoxelMaterial.Air ? 1 : 0) - (previous != VoxelMaterial.Air ? 1 : 0);
+                var correction = corrections.GetValueOrDefault(index);
+                // A changed anchor still supplies material votes. Undo its weighted occupancy change before adding the single edit.
+                Material representative = material == VoxelMaterial.Air ? previous : material;
+                if (correction.Material != VoxelMaterial.Air &&
+                    (representative == VoxelMaterial.Air || correction.Material < representative))
+                    representative = correction.Material;
+                corrections[index] = new(correction.Occupancy + delta * (sampled ? 1 - sampleWeight : 1),
+                    representative);
+            }
+            else
+                editedCells.Add(index);
+            if (sampled)
+                source[sampleIndex] = material;
         }
 
         var materials = new Material[SectionData.Volume * Mesher.DirectionCount];
@@ -84,7 +104,7 @@ internal sealed class VolumeGrid
         counts.Clear();
         var exposed = new LodMesher.MaterialVotes(counts[..256], ids[..256]);
         var fallback = new LodMesher.MaterialVotes(counts[256..], ids[256..]);
-        var exact = new Material[step * step * step];
+        var exact = stride > 1 && editedCells.Count != 0 ? new Material[step * step * step] : [];
         for (int y = 0; y < Terrain.ChunkSize; y++)
         for (int z = 0; z < Terrain.ChunkSize; z++)
         for (int x = 0; x < Terrain.ChunkSize; x++)
@@ -107,7 +127,7 @@ internal sealed class VolumeGrid
             }
             else
                 Aggregate(new(source, width, new(x * samples, y * samples, z * samples), samples),
-                    target, ref exposed, ref fallback);
+                    target, ref exposed, ref fallback, sparseEdits ? sampleWeight : 1, corrections.GetValueOrDefault(index));
         }
         return materials.AsSpan().ContainsAnyExcept(materials[0]) ? new(brick, VoxelMaterial.Air, materials) :
             new(brick, materials[0]);
@@ -123,8 +143,10 @@ internal sealed class VolumeGrid
         }
     }
 
+    private readonly record struct EditCorrection(int Occupancy, Material Material);
+
     private static void Aggregate(Samples source, Span<Material> faces, ref LodMesher.MaterialVotes exposed,
-        ref LodMesher.MaterialVotes fallback)
+        ref LodMesher.MaterialVotes fallback, int sampleWeight = 1, EditCorrection correction = default)
     {
         int size = source.Side, count = 0;
         Material first = source.At(default);
@@ -137,11 +159,11 @@ internal sealed class VolumeGrid
             if (material != VoxelMaterial.Air) count++;
             uniform &= material == first;
         }
-        if (count * 4 < size * size * size)
+        if ((count * sampleWeight + correction.Occupancy) * 4 < size * size * size * sampleWeight)
             return;
         if (uniform)
         {
-            faces.Fill(first);
+            faces.Fill(first == VoxelMaterial.Air ? correction.Material : first);
             return;
         }
 
@@ -169,7 +191,9 @@ internal sealed class VolumeGrid
                 }
             }
             var candidate = exposed.Winner();
-            faces[side] = candidate == VoxelMaterial.Air ? fallback.Winner() : candidate;
+            if (candidate == VoxelMaterial.Air)
+                candidate = fallback.Winner();
+            faces[side] = candidate == VoxelMaterial.Air ? correction.Material : candidate;
             exposed.Reset();
             fallback.Reset();
         }

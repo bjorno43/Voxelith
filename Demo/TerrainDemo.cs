@@ -26,6 +26,7 @@ internal sealed class TerrainDemo : IDisposable
     private readonly TerrainRenderMode terrainMode;
     private readonly int initialDetailRadius;
     private readonly int? initialVerticalRadius;
+    private readonly VolumeLodSettings? volumeSettings;
     private readonly StreamingStage streamingStage;
     private readonly StreamingPump streamingPump = new();
     private TerrainStreamer? streamer;
@@ -63,7 +64,7 @@ internal sealed class TerrainDemo : IDisposable
     public TerrainDemo(IWindow window, int seed, bool smoke, bool streamSmoke, BenchmarkRun? benchmark,
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
         TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
-        int? initialVerticalRadius = null)
+        int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null)
     {
         this.window = window;
         this.smoke = smoke;
@@ -77,6 +78,7 @@ internal sealed class TerrainDemo : IDisposable
         this.terrainMode = terrainMode;
         this.initialDetailRadius = initialDetailRadius;
         this.initialVerticalRadius = initialVerticalRadius;
+        this.volumeSettings = volumeSettings;
         settings = session != null ? AppSettings.Load() : new AppSettings();
 
         if (smoke || benchmark != null)
@@ -170,7 +172,7 @@ internal sealed class TerrainDemo : IDisposable
             if (terrain!.RequiresSectionStreaming)
             {
                 renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
-                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh);
+                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh, volumeSettings);
             }
             sections = new SectionStreamer(terrain, volumeLod == null ? renderer.SetSectionMesh : null);
             sections.SetRadii(initialDetailRadius, verticalRadius);
@@ -399,7 +401,7 @@ internal sealed class TerrainDemo : IDisposable
     {
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, renderer!.AspectRatio, .1f,
-            lod == null ? 512f : LodStreamer.FarClip);
+            volumeSettings?.FarClip ?? (lod == null ? 512f : LodStreamer.FarClip));
         projection.M22 = -projection.M22;
         return view * projection;
     }

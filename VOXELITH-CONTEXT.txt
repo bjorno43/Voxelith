@@ -124,6 +124,16 @@ gebruiker na een uitgebreide handmatige playtest dat de eerder waargenomen
 driehoekige gaten waren verdwenen. Tijdens die test zijn geen nieuwe
 visuele problemen gezien. Zie docs/volumetric-lod.md voor het verslag.
 
+Mijlpaal A voegt `--volume-lod6` toe aan vertical. Afstanden in XZ en Y
+zijn instelbaar naast de detailradius. De planner balanceert alle
+vlakburen op 2:1 en behoudt de atomaire wissel van de hele partitie.
+Hoge niveaus wegen edits één keer mee in hun begrensde steekproef.
+--volume-sight controleert met Vulkan-dieptebuffer dat LOD 6 ook in het
+volledige beeld op ruim twee kilometer zichtbaar is, axiaal en diagonaal.
+Zie docs/volumetric-lod.md voor de matrix, budgetten en implementatiegrenzen.
+B (wereldgrenscellen en bestaande werelden) en C (lokale publicatie)
+volgen als afzonderlijke mijlpalen.
+
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de
 werkbudgetten, de gemeten hoogtevergelijking, de stressroute en de

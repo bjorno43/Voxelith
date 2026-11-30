@@ -56,13 +56,14 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private bool GpuCulling => TerrainMode is TerrainRenderMode.Gpu or TerrainRenderMode.Verify;
 
     public VulkanRenderer(IWindow window, MaterialRegistry materials, int terrainHeight, Vertex[] screenReticle, bool measure = false, TerrainRenderMode terrainMode = TerrainRenderMode.Legacy,
-        bool interactivePresentation = false, bool enableProfiler = false)
+        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false)
     {
         this.window = window;
         this.materials = materials;
         this.terrainHeight = terrainHeight;
         this.measure = measure;
         this.interactivePresentation = interactivePresentation;
+        this.enableDepthProbe = enableDepthProbe;
         deviceLocalAllocations = enableProfiler ? [] : null;
         prewarmOverlay = enableProfiler;
         TerrainMode = terrainMode;
@@ -293,6 +294,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     }
 
     public int PendingMeshCount => pendingMeshes.Count;
+    public Action<long>? OnVolumeMeshUploaded { get; set; }
     public ulong TerrainArenaLimit { get; set; } = uint.MaxValue * 16ul;
 
     public void SetMesh(ChunkCoord coord, Vertex[] vertices) => pendingMeshes[MeshKey.Fine(coord)] = vertices;
@@ -342,6 +344,8 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
                 ReleaseTerrainMesh(old, ref phases);
             }
             meshes[coord] = replacement;
+            if (coord.VolumeId != 0)
+                OnVolumeMeshUploaded?.Invoke(coord.VolumeId);
             MeshMemoryBytes += replacement.AllocationBytes;
         }
         pendingMeshes.Clear();

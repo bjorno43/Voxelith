@@ -141,21 +141,33 @@ internal sealed class Terrain
         var result = new Dictionary<Cell, Material>();
         var first = brick.First;
         int span = brick.Span;
+        if (edits.Count < span * span)
+        {
+            foreach (var (column, vertical) in edits)
+                if ((uint)(column.X - first.X) < span && (uint)(column.Z - first.Z) < span)
+                    CopyColumn(column, vertical);
+            return result;
+        }
         for (int z = 0; z < span; z++)
         for (int x = 0; x < span; x++)
         {
-            if (!edits.TryGetValue(new(first.X + x, first.Z + z), out var vertical))
-                continue;
-            for (int y = 0; y < span; y++)
+            var column = new ChunkCoord(first.X + x, first.Z + z);
+            if (edits.TryGetValue(column, out var vertical))
+                CopyColumn(column, vertical);
+        }
+        return result;
+
+        void CopyColumn(ChunkCoord column, Dictionary<int, Dictionary<int, Material>> vertical)
+        {
+            foreach (var (y, changes) in vertical)
             {
-                if (!vertical.TryGetValue(first.Y + y, out var changes))
+                if ((uint)(y - first.Y) >= span)
                     continue;
-                var origin = new SectionCoord(first.X + x, first.Y + y, first.Z + z).Origin;
+                var origin = new SectionCoord(column.X, y, column.Z).Origin;
                 foreach (var (index, material) in changes)
                     result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), material);
             }
         }
-        return result;
     }
 
     public bool IntersectsWorld(SectionCoord coord) =>

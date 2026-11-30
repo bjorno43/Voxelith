@@ -1,0 +1,25 @@
+namespace Voxelith.World;
+
+internal readonly record struct VolumeLodSettings(int HorizontalDistance, int VerticalDistance, int Workers)
+{
+    public const int DefaultHorizontal = 2048;
+    public const int DefaultVertical = 512;
+    public const int MinDistance = 128;
+    public const int MaxHorizontal = 2048;
+    public const int MaxVertical = 1024;
+    public const int ExtendedRootLevel = 6;
+
+    // Include the diagonal of the full root-aligned coverage envelope, plus one section of camera slack.
+    public float FarClip
+    {
+        get
+        {
+            const int rootSize = Terrain.ChunkSize << ExtendedRootLevel;
+            float horizontal = Math.Max(HorizontalDistance, SectionStreamer.MaxHorizontalRadius * Terrain.ChunkSize) +
+                rootSize + 2 * Terrain.ChunkSize;
+            float vertical = Math.Max(VerticalDistance, SectionStreamer.MaxVerticalRadius * Terrain.ChunkSize) +
+                rootSize + 2 * Terrain.ChunkSize;
+            return MathF.Ceiling(MathF.Sqrt(2 * horizontal * horizontal + vertical * vertical));
+        }
+    }
+}

@@ -37,24 +37,37 @@ internal sealed class VolumeCut
 {
     public const int MaxBricks = 32_768;
     private readonly HashSet<VolumeBrick> leaves = [];
+    private readonly HashSet<VolumeBrick> branches = [];
+    private readonly int rootLevel;
+    private readonly bool balanced;
     public IReadOnlySet<VolumeBrick> Leaves => leaves;
+    public int BalanceAddedBricks { get; }
 
-    public VolumeCut(SectionCoord focus, SectionBox detail, WorldBounds bounds, bool coarse)
+    public VolumeCut(SectionCoord focus, SectionBox detail, WorldBounds bounds, bool coarse,
+        VolumeLodSettings? settings = null)
     {
-        int level = VolumeBrick.RootLevel;
-        int minY = Math.Max(bounds.FirstSectionY >> level, Math.Min(focus.Y - 8, detail.MinY) >> level);
-        int maxY = Math.Min(bounds.LastSectionY >> level, Math.Max(focus.Y + 8, detail.MaxY) >> level);
-        int minX = Math.Min(focus.X - 8, detail.Columns.MinX) >> level;
-        int maxX = Math.Max(focus.X + 8, detail.Columns.MaxX) >> level;
-        int minZ = Math.Min(focus.Z - 8, detail.Columns.MinZ) >> level;
-        int maxZ = Math.Max(focus.Z + 8, detail.Columns.MaxZ) >> level;
+        balanced = settings.HasValue;
+        int level = rootLevel = balanced ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel;
+        int horizontal = settings is { } config ? SectionsForDistance(config.HorizontalDistance) : 8;
+        int vertical = settings is { } configuration ? SectionsForDistance(configuration.VerticalDistance) : 8;
+        int minY = Math.Max(bounds.FirstSectionY >> level, Math.Min(focus.Y - vertical, detail.MinY) >> level);
+        int maxY = Math.Min(bounds.LastSectionY >> level, Math.Max(focus.Y + vertical, detail.MaxY) >> level);
+        int minX = Math.Min(focus.X - horizontal, detail.Columns.MinX) >> level;
+        int maxX = Math.Max(focus.X + horizontal, detail.Columns.MaxX) >> level;
+        int minZ = Math.Min(focus.Z - horizontal, detail.Columns.MinZ) >> level;
+        int maxZ = Math.Max(focus.Z + horizontal, detail.Columns.MaxZ) >> level;
         for (int y = minY; y <= maxY; y++)
         for (int z = minZ; z <= maxZ; z++)
         for (int x = minX; x <= maxX; x++)
             Visit(new(new(level, x, z), y), detail, bounds, coarse);
-        if (leaves.Count > MaxBricks)
-            throw new InvalidOperationException("The volumetric cut exceeded its brick budget.");
+        int unbalancedCount = leaves.Count;
+        if (balanced)
+            Balance(bounds);
+        BalanceAddedBricks = leaves.Count - unbalancedCount;
     }
+
+    private static int SectionsForDistance(int distance) =>
+        (distance + Terrain.ChunkSize - 1) / Terrain.ChunkSize + 1;
 
     private void Visit(VolumeBrick brick, SectionBox detail, WorldBounds bounds, bool coarse)
     {
@@ -67,17 +80,56 @@ internal sealed class VolumeCut
         int margin = brick.Level == 1 ? 0 : brick.Span / 2;
         if (brick.Level > 0 && (clipped || (!coarse && detail.Intersects(brick, margin))))
         {
+            if (balanced)
+                branches.Add(brick);
             for (int vertical = 0; vertical < 2; vertical++)
             for (int horizontal = 0; horizontal < 4; horizontal++)
                 Visit(brick.Child(horizontal, vertical), detail, bounds, coarse);
         }
         else
+        {
+            if (leaves.Count >= MaxBricks)
+                throw new InvalidOperationException("The volumetric cut exceeded its brick budget.");
             leaves.Add(brick);
+        }
+    }
+
+    private void Balance(WorldBounds bounds)
+    {
+        var face = new List<VolumeBrick>(4);
+        var split = new HashSet<VolumeBrick>();
+        while (true)
+        {
+            foreach (var brick in leaves)
+            {
+                if (brick.Level >= rootLevel - 1)
+                    continue;
+                for (int side = 0; side < Mesher.DirectionCount; side++)
+                {
+                    FindFaceNeighbors(brick, side, face);
+                    foreach (var neighbor in face)
+                        if (neighbor.Level > brick.Level + 1)
+                            split.Add(neighbor);
+                    face.Clear();
+                }
+            }
+            if (split.Count == 0)
+                return;
+            foreach (var brick in split)
+            {
+                leaves.Remove(brick);
+                branches.Add(brick);
+                for (int vertical = 0; vertical < 2; vertical++)
+                for (int horizontal = 0; horizontal < 4; horizontal++)
+                    Visit(brick.Child(horizontal, vertical), default, bounds, coarse: true);
+            }
+            split.Clear();
+        }
     }
 
     public VolumeBrick? At(SectionCoord section)
     {
-        for (int level = 0; level <= VolumeBrick.RootLevel; level++)
+        for (int level = 0; level <= rootLevel; level++)
         {
             var brick = VolumeBrick.At(section, level);
             if (leaves.Contains(brick))
@@ -93,6 +145,12 @@ internal sealed class VolumeCut
         for (int side = 0; side < sides.Length; side++)
         {
             var neighbors = new List<VolumeBrick>();
+            if (balanced)
+            {
+                FindFaceNeighbors(brick, side, neighbors);
+                sides[side] = neighbors.ToArray();
+                continue;
+            }
             for (int v = 0; v < brick.Span; v++)
             for (int u = 0; u < brick.Span; u++)
             {
@@ -103,5 +161,47 @@ internal sealed class VolumeCut
             sides[side] = neighbors.ToArray();
         }
         return sides;
+    }
+
+    private void FindFaceNeighbors(VolumeBrick brick, int side, List<VolumeBrick> result)
+    {
+        var adjacent = brick.First.Offset(VolumeSeams.Outside(side, brick.Span, 0, 0));
+        var match = VolumeBrick.At(adjacent, brick.Level);
+        if (branches.Contains(match))
+        {
+            WalkFace(match, side ^ 1, result);
+            return;
+        }
+        for (int level = brick.Level; level <= rootLevel; level++)
+        {
+            var candidate = VolumeBrick.At(adjacent, level);
+            if (leaves.Contains(candidate))
+            {
+                result.Add(candidate);
+                return;
+            }
+            if (branches.Contains(candidate))
+                return;
+        }
+    }
+
+    private void WalkFace(VolumeBrick brick, int side, List<VolumeBrick> result)
+    {
+        if (leaves.Contains(brick))
+        {
+            result.Add(brick);
+            return;
+        }
+        if (!branches.Contains(brick))
+            return;
+        int half = brick.Span / 2;
+        int normal = (side & 1) == 0 ? 1 : 0;
+        for (int v = 0; v < 2; v++)
+        for (int u = 0; u < 2; u++)
+        {
+            var offset = VolumeSeams.Point(side, normal, u, v);
+            WalkFace(VolumeBrick.At(brick.First.Offset(new(offset.X * half, offset.Y * half, offset.Z * half)),
+                brick.Level - 1), side, result);
+        }
     }
 }
