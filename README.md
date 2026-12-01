@@ -105,6 +105,8 @@ Voor Hills, Flat en Alpine blijft kolomstreaming met quadtree-LOD de standaard. 
 
 Met `--volume-lod6 --volume-publication local` kunnen onafhankelijke meshgroepen afzonderlijk publiceren. `--volume-publication full` selecteert de volledige partitiewisseling en is de standaard. Gebruik `--publication-smoke` voor de regressietest met opzettelijk vertraagde uploads. [Publicatiebenchmark](docs/benchmarks/2026-12-01-volume-publication/README.md)
 
+Gebruik `--volume-planner async` om voor LOD 0–6 de solver op een worker te draaien. Deze optie werkt met beide publicatiemodi. `--volume-planner sync` is de standaard en blijft de referentie. `--async-volume-smoke` controleert onder meer workerpariteit, verouderde resultaten en de uiteindelijke selectie na beweging. [Plannerbenchmark](docs/benchmarks/2026-12-01-async-volume-planner/README.md)
+
 ## Werelden opslaan
 
 `dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.

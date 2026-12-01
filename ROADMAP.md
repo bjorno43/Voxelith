@@ -6,11 +6,11 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Mijlpaal C. Volumetrische LOD 0–6 kan onafhankelijke meshgroepen atomair publiceren met `--volume-publication local`. De volledige partitiewisseling blijft standaard. [Ontwerp](docs/volumetric-lod.md#mijlpaal-c--transactionele-meshpublicatie) |
-| Verificatie | `--publication-smoke` houdt uploads tegen, controleert actuele grensmeshes in tussenpartities en test revisies, verfijning, coarsening en omkeren. De fase 4-naadcorrectie is handmatig geaccepteerd. [Meetmatrix](docs/benchmarks/2026-12-01-volume-publication/README.md) |
+| Laatste mijlpaal | D1. Volumetrische LOD 0–6 biedt `--volume-planner async` met begrensde installatie per renderframe. Synchrone planning en volledige publicatie blijven de standaard. Planner en publicatiemodus zijn los instelbaar. [Ontwerp](docs/volume-planning-design.md) |
+| Verificatie | `--async-volume-smoke` vergelijkt cuts, buren en groepen en test verouderde resultaten, edits, vertraagde uploads en de selectie na stilstand. De drie zwaarste routes bleven in alle dertig asynchrone herhalingen onder 16,67 ms. [Meetmatrix](docs/benchmarks/2026-12-01-async-volume-planner/README.md) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine gebruiken v1 en standaard kolomstreaming met quadtree-LOD. `vertical` gebruikt v2 en standaard volumetrische LOD 0–3. |
-| Huidige grenzen | Het zichtvolume is lokaal begrensd. Na een teleport naar een verre bestemming kan de eerste grove publicatie op zich laten wachten. De grove selectie gebruikt vaste afstandsdrempels. |
-| Open vervolg | De Alpenfixture biedt een referentie voor error-based LOD tegenover de originele voxels. De synchrone LOD-planning is een afzonderlijk aanknopingspunt voor de grootste frametijduitschieters. |
+| Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
+| Open vervolg | D2 vermindert herhaald rekenwerk met incrementele roots en subbomen, een balanswerkfront en hergebruik van buurrelaties. De Alpenfixture blijft een referentie voor later error-based LOD tegenover de originele voxels. |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 

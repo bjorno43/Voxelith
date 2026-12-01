@@ -10,7 +10,7 @@ using Voxelith.World;
 namespace Voxelith.Benchmarks;
 
 internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify,
-    bool volumetric, bool stress, VolumeLodSettings? volumeSettings)
+    bool volumetric, bool stress, VolumeLodSettings? volumeSettings, bool longStress)
 {
     private static readonly Cell EditCell = new(0, 320, -3);
     private static readonly SectionCoord EditSection = SectionCoord.FromCell(EditCell);
@@ -18,7 +18,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private static readonly Vector3 Start = new(.5f, 322, -.5f);
     private static readonly Vector3[] Route = [Start, new(-143, 322, -.5f), new(-143, -125, -.5f), Start];
     private const float LegSeconds = 3;
-    private const float RouteSeconds = (4 - 1) * LegSeconds;
+    private const float ShortRouteSeconds = (4 - 1) * LegSeconds;
+    private float RouteSeconds => longStress ? 7 * ShortRouteSeconds : ShortRouteSeconds;
     private static readonly Vector3 Teleport = new(414, -117, -372);
 
     private readonly Terrain terrain = new(new VerticalTerrain(seed, tall), retainUnloadedEdits: true);
@@ -52,8 +53,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         long LodPublished, long LodCommits, bool CameraCovered);
 
     public static int Run(int seed, int horizontalRadius, int verticalRadius, bool tall, bool verify, bool volumetric,
-        bool stress, VolumeLodSettings? volumeSettings = null) =>
-        new VerticalBenchmark(seed, horizontalRadius, verticalRadius, tall, verify, volumetric, stress, volumeSettings).Execute();
+        bool stress, VolumeLodSettings? volumeSettings = null, bool longStress = false) =>
+        new VerticalBenchmark(seed, horizontalRadius, verticalRadius, tall, verify, volumetric, stress, volumeSettings, longStress).Execute();
 
     private int Execute()
     {
@@ -67,6 +68,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         using var window = Window.Create(options);
         using var streamer = new SectionStreamer(terrain, volumetric ? null : PublishMesh);
         using var lodLifetime = volumetric ? new VolumeLodStreamer(terrain, PublishVolume, volumeSettings) : null;
+        if (lodLifetime != null) lodLifetime.OnAsyncPlan = publicationTrace.RecordAsyncPlan;
         volumeLod = lodLifetime;
         streamer.SetRadii(horizontalRadius, verticalRadius);
         window.Load += () =>
@@ -111,7 +113,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         {
             double flightTime = elapsed - start;
             int leg = Math.Clamp((int)(flightTime / LegSeconds), 0, Route.Length - 2);
-            eye = stress ? StressEye((float)flightTime) :
+            eye = stress ? StressEye((float)(longStress && flightTime < RouteSeconds ? flightTime % ShortRouteSeconds : flightTime)) :
                 Vector3.Lerp(Route[leg], Route[leg + 1], Math.Clamp((float)(flightTime / LegSeconds - leg), 0, 1));
         }
         else if (settledAt is double loaded && editsMs.Count < 4 && editStarted == 0 &&
@@ -261,6 +263,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         string prefix = volumeSettings is { } config ? $"volume6-{config.HorizontalDistance}-{config.VerticalDistance}" :
             volumetric ? "volume" : "vertical";
         if (volumeSettings is { LocalPublication: true }) prefix += "-local";
+        if (volumeSettings is { AsyncPlanning: true }) prefix += "-async";
+        if (longStress) run = "stress-long";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"{prefix}-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);
@@ -273,7 +277,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         double? WaitPercentile(double p) => waits.Length == 0 ? null : waits[(int)Math.Ceiling(p * waits.Length) - 1];
         var summary = new
         {
-            Route = stress ? "volume-teleports-v1" : "vertical-xyz-v1", VolumetricLod = volumetric,
+            Route = longStress ? "volume-teleports-63s-v1" : stress ? "volume-teleports-v1" : "vertical-xyz-v1",
+            VolumetricLod = volumetric,
             Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius, VolumeSettings = volumeSettings,
             VerticalRadius = verticalRadius, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth,
             graphics.RenderHeight, Renderer = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),

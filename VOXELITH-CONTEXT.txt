@@ -50,8 +50,8 @@ bevat de afsluitreparatie, b51a721 de onafhankelijke sectiestreaming en
 3bbd5b6 de volumetrische LOD en 4689176 mijlpaal A (LOD 0–6). De
 naadcorrectie heeft het aparte checkpoint "Fix volumetric LOD seam triangle
 coverage". Checkpoint 04de85e bevat mijlpaal B, compatibele volumetrische
-LOD voor legacywerelden. Mijlpaal C staat onder "Milestone C: publish
-volumetric LOD in local transactions".
+LOD voor legacywerelden. Checkpoint 4c731eb bevat lokale publicatie uit C.
+D1 staat onder "Milestone D1: plan volumetric LOD off the render thread".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -159,6 +159,23 @@ error-based LOD meet 224 tegenover 3.280 geraakte stralen uit 4.096 en
 rapporteert 22,56 tegenover 33,44 voxels absolute gemiddelde hoogtefout.
 De bronkolommen raken op alle posities. Deze hoogtefout rekent een miss
 als Y=0.
+
+D1 introduceert --volume-planner async voor volumetrische LOD 0–6. De
+synchrone planner blijft standaard. Full en local blijven onafhankelijke
+publicatiekeuzes. De worker plant met dezelfde selectie, balans en
+groepsgraaf. Hij krijgt leesbare topologie en onveranderlijke dirty
+brickkeys, met aanvraag-ID, topologie-epoch en editrevisie. De hoofdthread
+installeert gerede resultaten in stappen binnen één doelbudget per
+renderframe. Bij lokale publicatie deelt de hybride index ongebruikte
+pagina's met de actieve toestand.
+
+De drie zwaarste routes bleven in alle dertig asynchrone herhalingen
+onder 16,67 ms voor het langzaamste frame. Er zijn afzonderlijke
+budgetoverschrijdingen boven 1 ms geregistreerd. De 63 seconden lange
+stressroute bereikte opnieuw de exacte detailselectie na stilstand.
+Zie docs/benchmarks/2026-12-01-async-volume-planner/README.md voor de
+benchmarkmatrix, meetdefinities en beperkingen. D2 gaat over
+incrementele berekening van de gewenste cut en begint vanaf deze basis.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de

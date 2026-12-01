@@ -17,6 +17,8 @@ if (args is ["--volume-smoke"])
     return VolumeSmoke.Run();
 if (args is ["--publication-smoke"])
     return VolumePublicationSmoke.Run();
+if (args is ["--async-volume-smoke"])
+    return VolumePublicationSmoke.Run(asyncPlanning: true);
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])
@@ -50,6 +52,18 @@ if (verticalArgument >= 0)
     }
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
+bool asyncPlanning = false;
+int plannerArgument = Array.IndexOf(args, "--volume-planner");
+if (plannerArgument >= 0)
+{
+    if (plannerArgument + 1 >= args.Length || args[plannerArgument + 1] is not ("sync" or "async"))
+    {
+        Console.Error.WriteLine("--volume-planner expects sync or async.");
+        return 2;
+    }
+    asyncPlanning = args[plannerArgument + 1] == "async";
+    args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
+}
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
 bool localPublication = false;
 int publicationArgument = Array.IndexOf(args, "--volume-publication");
@@ -80,7 +94,7 @@ if (volumeOptIn >= 0)
             VolumeLodSettings.DefaultVertical, out int vertical) ||
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
-    volumeSettings = new(horizontal, vertical, jobs, localPublication);
+    volumeSettings = new(horizontal, vertical, jobs, localPublication, asyncPlanning);
 }
 if (args is ["--volume-sight"])
 {
@@ -95,21 +109,21 @@ if (args is ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "v
     ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "volume", "verify"])
 {
     if (detailRadius > SectionStreamer.MaxHorizontalRadius || volumeSettings.HasValue ||
-        (publicationArgument >= 0 && args[2] != "volume"))
+        ((publicationArgument >= 0 || plannerArgument >= 0) && args[2] != "volume"))
     {
         Console.Error.WriteLine("The comparison benchmark uses fixed LOD distances and a supported detail radius.");
         return 2;
     }
     return LegacyVolumeBenchmark.Run(seed, args[1], args[2] == "volume", detailRadius, verticalRadius,
-        args.Length == 4, localPublication);
+        args.Length == 4, localPublication, asyncPlanning);
 }
-if (publicationArgument >= 0 && !volumeSettings.HasValue)
+if ((publicationArgument >= 0 || plannerArgument >= 0) && !volumeSettings.HasValue)
 {
-    Console.Error.WriteLine("--volume-publication requires --volume-lod6 or the volumetric compatibility benchmark.");
+    Console.Error.WriteLine("Volumetric planner and publication options require --volume-lod6 or the volumetric compatibility benchmark.");
     return 2;
 }
 if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
-    ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress"])
+    ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress" or "stress-long"])
 {
     if (detailRadius > SectionStreamer.MaxHorizontalRadius)
     {
@@ -123,7 +137,8 @@ if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
         return 2;
     }
     return VerticalBenchmark.Run(seed, detailRadius, verticalRadius, tall: args is [_, "tall"],
-        verify: args is [_, "verify"], volumetric, stress: args is [_, "stress"], volumeSettings);
+        verify: args is [_, "verify"], volumetric, stress: args is [_, "stress" or "stress-long"], volumeSettings,
+        longStress: args is [_, "stress-long"]);
 }
 int studyArgument = Array.IndexOf(args, "--streaming-study");
 if (studyArgument >= 0)
@@ -186,7 +201,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
-    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local]");
+    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async]");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;

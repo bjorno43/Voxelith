@@ -1,3 +1,5 @@
+using Voxelith.Graphics;
+
 namespace Voxelith.World;
 
 internal readonly record struct VolumeBrick(LodTile Tile, int BrickY)
@@ -38,15 +40,28 @@ internal sealed class VolumeCut
     public const int MaxBricks = 32_768;
     private readonly HashSet<VolumeBrick> leaves = [];
     private readonly HashSet<VolumeBrick> branches = [];
+    private readonly IReadOnlySet<VolumeBrick>? publishedLeaves;
+    private readonly IReadOnlyDictionary<VolumeBrick, int>? publishedBranches;
     private readonly int rootLevel;
     private readonly bool balanced;
     private readonly WorldBounds bounds;
-    public IReadOnlySet<VolumeBrick> Leaves => leaves;
+    public IReadOnlySet<VolumeBrick> Leaves => publishedLeaves ?? leaves;
+    private bool HasBranch(VolumeBrick brick) => publishedBranches?.ContainsKey(brick) ?? branches.Contains(brick);
+    private bool HasLeaf(VolumeBrick brick) => publishedLeaves?.Contains(brick) ?? leaves.Contains(brick);
     public int BalanceAddedBricks { get; }
 
     public VolumeCut(SectionCoord focus, SectionBox detail, WorldBounds bounds, bool coarse,
-        VolumeLodSettings? settings = null)
+        VolumeLodSettings? settings = null) : this(focus, detail, bounds, coarse, settings, ref disabledMetrics)
     {
+    }
+
+    // The uninstrumented callers use a separate thread-local counter sink.
+    [ThreadStatic] private static VolumePlanMetrics disabledMetrics;
+
+    public VolumeCut(SectionCoord focus, SectionBox detail, WorldBounds bounds, bool coarse,
+        VolumeLodSettings? settings, ref VolumePlanMetrics metrics)
+    {
+        var phase = metrics.Start();
         this.bounds = bounds;
         balanced = settings.HasValue;
         int level = rootLevel = balanced ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel;
@@ -58,14 +73,26 @@ internal sealed class VolumeCut
         int maxX = Math.Max(focus.X + horizontal, detail.Columns.MaxX) >> level;
         int minZ = Math.Min(focus.Z - horizontal, detail.Columns.MinZ) >> level;
         int maxZ = Math.Max(focus.Z + horizontal, detail.Columns.MaxZ) >> level;
+        if (metrics.Enabled)
+            metrics.Roots += Math.Max(0, maxY - minY + 1) * (maxZ - minZ + 1) * (maxX - minX + 1);
+        metrics.Candidates.End(phase);
+        phase = metrics.Start();
         for (int y = minY; y <= maxY; y++)
         for (int z = minZ; z <= maxZ; z++)
         for (int x = minX; x <= maxX; x++)
             Visit(new(new(level, x, z), y), detail, bounds, coarse);
         int unbalancedCount = leaves.Count;
+        metrics.Refinement.End(phase);
+        phase = metrics.Start();
         if (balanced)
-            Balance(bounds);
+            Balance(bounds, ref metrics);
         BalanceAddedBricks = leaves.Count - unbalancedCount;
+        metrics.Balance.End(phase);
+        if (metrics.Enabled)
+        {
+            metrics.InitialLeaves += unbalancedCount;
+            metrics.FinalLeaves += leaves.Count;
+        }
     }
 
     public VolumeCut(IEnumerable<VolumeBrick> selection, WorldBounds bounds, bool balanced)
@@ -78,6 +105,15 @@ internal sealed class VolumeCut
             for (int level = brick.Level + 1; level <= rootLevel; level++)
                 if (!branches.Add(VolumeBrick.At(brick.First, level)))
                     break;
+    }
+
+    public VolumeCut(IReadOnlySet<VolumeBrick> selection, IReadOnlyDictionary<VolumeBrick, int> subdivision, WorldBounds bounds)
+    {
+        this.bounds = bounds;
+        balanced = true;
+        rootLevel = VolumeLodSettings.ExtendedRootLevel;
+        publishedLeaves = selection;
+        publishedBranches = subdivision;
     }
 
     private static int SectionsForDistance(int distance) =>
@@ -108,16 +144,18 @@ internal sealed class VolumeCut
         }
     }
 
-    private void Balance(WorldBounds bounds)
+    private void Balance(WorldBounds bounds, ref VolumePlanMetrics metrics)
     {
         var face = new List<VolumeBrick>(4);
         var split = new HashSet<VolumeBrick>();
         while (true)
         {
+            if (metrics.Enabled) metrics.BalancePasses++;
             foreach (var brick in leaves)
             {
                 if (brick.Level >= rootLevel - 1)
                     continue;
+                if (metrics.Enabled) metrics.BalanceFaceQueries += Mesher.DirectionCount;
                 for (int side = 0; side < Mesher.DirectionCount; side++)
                 {
                     FindFaceNeighbors(brick, side, face);
@@ -148,7 +186,7 @@ internal sealed class VolumeCut
         for (int level = 0; level <= rootLevel; level++)
         {
             var brick = VolumeBrick.At(section, level);
-            if (leaves.Contains(brick))
+            if (HasLeaf(brick))
                 return brick;
         }
         return null;
@@ -183,7 +221,7 @@ internal sealed class VolumeCut
     {
         var adjacent = brick.First.Offset(VolumeSeams.Outside(side, brick.Span, 0, 0));
         var match = VolumeBrick.At(adjacent, brick.Level);
-        if (branches.Contains(match))
+        if (HasBranch(match))
         {
             WalkFace(match, side ^ 1, result);
             return;
@@ -191,24 +229,24 @@ internal sealed class VolumeCut
         for (int level = brick.Level; level <= rootLevel; level++)
         {
             var candidate = VolumeBrick.At(adjacent, level);
-            if (leaves.Contains(candidate))
+            if (HasLeaf(candidate))
             {
                 result.Add(candidate);
                 return;
             }
-            if (branches.Contains(candidate))
+            if (HasBranch(candidate))
                 return;
         }
     }
 
     private void WalkFace(VolumeBrick brick, int side, List<VolumeBrick> result)
     {
-        if (leaves.Contains(brick))
+        if (HasLeaf(brick))
         {
             result.Add(brick);
             return;
         }
-        if (!branches.Contains(brick))
+        if (!HasBranch(brick))
             return;
         int half = brick.Span / 2;
         int normal = (side & 1) == 0 ? 1 : 0;

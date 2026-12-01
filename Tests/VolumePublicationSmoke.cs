@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Voxelith.Demo;
 using Voxelith.World;
@@ -6,11 +7,12 @@ namespace Voxelith.Tests;
 
 internal static class VolumePublicationSmoke
 {
-    public static int Run()
+    public static int Run(bool asyncPlanning = false)
     {
         VerifyNeighboringRefinements();
+        if (asyncPlanning) VerifyPlannerSnapshots();
         var terrain = new Terrain(new FlatTerrain(1337), retainUnloadedEdits: true);
-        var settings = new VolumeLodSettings(128, 128, 4, LocalPublication: true);
+        var settings = new VolumeLodSettings(128, 128, 4, LocalPublication: true, AsyncPlanning: asyncPlanning);
         var pending = new Dictionary<VolumeMesh, Vertex[]>();
         var uploaded = new HashSet<VolumeMesh>();
         using var streamer = new VolumeLodStreamer(terrain, (mesh, vertices) => pending[mesh] = vertices, settings);
@@ -60,6 +62,18 @@ internal static class VolumePublicationSmoke
             streamer.Invalidate(cell);
         }
 
+        if (asyncPlanning)
+        {
+            long plans = streamer.PlansStarted;
+            long rejected = streamer.RejectedPlans;
+            focus = new(3, 1, 2);
+            Wait(() => streamer.PlansStarted > plans);
+            Edit(new(3, 19, 3), DemoMaterials.Marker);
+            focus = start;
+            Wait(Settled);
+            Require(streamer.RejectedPlans > rejected, "A worker result from before the edit was not rejected.");
+        }
+
         var before = streamer.ActiveMeshAt(SectionCoord.FromCell(near));
         var adjacentBefore = streamer.ActiveMeshAt(SectionCoord.FromCell(adjacent));
         Require(before.HasValue && adjacentBefore.HasValue, "The neighboring edit fixture has no drawable meshes.");
@@ -95,8 +109,38 @@ internal static class VolumePublicationSmoke
             "The distant teleport retired the previous cover before the coarse preview uploaded.");
         Wait(Settled);
         Require(streamer.Coverage!.Contains(VolumeBrick.At(focus, 0)), "The teleport did not settle on detail coverage.");
+        if (asyncPlanning)
+        {
+            var stop = focus;
+            for (int step = 0; step < 100; step++)
+            {
+                focus = stop.Offset(new(step % 12 - 6, 0, (step * 3) % 12 - 6));
+                Wait(() => true);
+                Require(streamer.InFlight <= settings.Workers, "Planning exceeded the shared worker budget.");
+            }
+            focus = stop;
+            Wait(Settled);
+            var reference = new VolumeCut(focus, Detail(), terrain.Bounds, false, settings);
+            Require(reference.Leaves.SetEquals(streamer.Coverage!), "The final selection did not match the exact request.");
+        }
         Console.WriteLine("Publication smoke passed: independent groups, paired seams, edits, reversal and distant teleport.");
         return 0;
+    }
+
+    private static void VerifyPlannerSnapshots()
+    {
+        var bounds = new WorldBounds(-79, 111);
+        var start = new SectionCoord(-4, 1, 1);
+        var focus = new SectionCoord(1, -2, -2);
+        SectionBox Box(SectionCoord center) => new(ChunkRectangle.Around(center.Column, 2), center.Y - 1, center.Y + 1);
+        foreach (bool local in new[] { false, true })
+        {
+            var config = new VolumeLodSettings(128, 128, 4, local, true);
+            var basis = new VolumeCut(start, Box(start), bounds, false, config);
+            var dirty = ImmutableHashSet.Create(basis.At(start)!.Value);
+            Require(VolumeLodStreamer.VerifyWorkerPlan(basis, focus, Box(focus), bounds, config, dirty),
+                "The worker changed the reference leaves, ordered neighbors or publication groups.");
+        }
     }
 
     private static void VerifyNeighboringRefinements()

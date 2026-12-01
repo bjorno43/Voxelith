@@ -1,3 +1,5 @@
+using Voxelith.Graphics;
+
 namespace Voxelith.World;
 
 internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] after)
@@ -6,14 +8,27 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
     public VolumeBrick[] After { get; } = after;
     public int Remaining = after.Length;
     public bool Committed;
+    public long BlockedTopology = -1;
+    public long CheckedFrame = -1;
 
     public static VolumePublication[] Plan(VolumeCut? current, VolumeCut target,
         IEnumerable<VolumeBrick> changedGrids, SectionCoord focus)
     {
+        VolumePlanMetrics metrics = default;
+        return Plan(current, target, changedGrids, focus, ref metrics);
+    }
+
+    public static VolumePublication[] Plan(VolumeCut? current, VolumeCut target,
+        IEnumerable<VolumeBrick> changedGrids, SectionCoord focus, ref VolumePlanMetrics metrics)
+    {
+        var phase = metrics.Start();
         var old = current?.Leaves;
         var next = target.Leaves;
         var removed = old?.Where(brick => !next.Contains(brick)).ToHashSet() ?? [];
         var added = next.Where(brick => old?.Contains(brick) != true).ToHashSet();
+        if (metrics.Enabled) metrics.RetainedLeaves += next.Count - added.Count;
+        metrics.Membership.End(phase);
+        phase = metrics.Start();
         var parents = new Dictionary<VolumeBrick, VolumeBrick>();
 
         VolumeBrick Root(VolumeBrick brick)
@@ -41,10 +56,14 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
                 parents[right] = left;
         }
 
-        void IncludeFaces(VolumeBrick brick, VolumeCut cut)
+        void IncludeFaces(VolumeBrick brick, VolumeCut cut, ref VolumePlanMetrics stats)
         {
             Root(brick);
-            foreach (var face in cut.Neighbors(brick))
+            var lookup = stats.Start();
+            var neighbors = cut.Neighbors(brick);
+            stats.GraphNeighbors.End(lookup);
+            if (stats.Enabled) stats.GraphNeighborQueries++;
+            foreach (var face in neighbors)
                 foreach (var neighbor in face)
                     Link(brick, neighbor);
         }
@@ -52,11 +71,11 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
         // A disappearing leaf and its replacement must switch together. Every changed
         // face links both owners, including retained leaves whose seam must be rebuilt.
         foreach (var brick in removed)
-            IncludeFaces(brick, current!);
+            IncludeFaces(brick, current!, ref metrics);
         foreach (var brick in added)
-            IncludeFaces(brick, target);
+            IncludeFaces(brick, target, ref metrics);
         foreach (var brick in changedGrids)
-            IncludeFaces(brick, target);
+            IncludeFaces(brick, target, ref metrics);
 
         const int maxLevel = VolumeLodSettings.ExtendedRootLevel;
         foreach (var brick in added)
@@ -68,11 +87,15 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
                 if (added.Contains(VolumeBrick.At(brick.First, level)))
                     Link(brick, VolumeBrick.At(brick.First, level));
 
+        metrics.Dependencies.End(phase);
+        phase = metrics.Start();
         var components = parents.Keys.ToArray().GroupBy(Root).Select(component => component.OrderBy(
             brick => Priority(brick, focus)).ToArray()).OrderBy(component => Priority(component[0], focus));
-        return components.Select(component => new VolumePublication(
+        var result = components.Select(component => new VolumePublication(
             component.Where(brick => old?.Contains(brick) == true).ToArray(),
             component.Where(next.Contains).ToArray())).ToArray();
+        metrics.Groups.End(phase);
+        return result;
     }
 
     public static (long Distance, int Level, int Y, int Z, int X) Priority(VolumeBrick brick, SectionCoord focus)

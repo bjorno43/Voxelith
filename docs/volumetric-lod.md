@@ -135,6 +135,10 @@ Een transactie controleert de editrevisie, de actuele gridreferenties van de eig
 
 De eerste grove partitie en een grove dekking na een verre teleport wisselen als geheel. De planner kan een volledige wisseling gebruiken als tussenstappen de bestaande brick- of meshgrens zouden overschrijden. Aaneengesloten veranderingen met gedeelde grensmeshes kunnen één grote component vormen. De [gematchte publicatiemeting](benchmarks/2026-12-01-volume-publication/README.md) beschrijft de invloed hiervan.
 
+De uitsplitsing van de synchrone LOD-planning en het voorstel voor asynchrone en incrementele verwerking staan in het [planningsontwerp](volume-planning-design.md).
+
+Mijlpaal D1 levert de worker en begrensde installatie als opt-in. De [D1-benchmark](benchmarks/2026-12-01-async-volume-planner/README.md) vergelijkt `sync` en `async` met beide publicatiemodi.
+
 ### Alpine als fixture voor error-based LOD
 
 Dezelfde LOD 6-tegel met seed 1337 en index `(-1, 0)` geeft 224 geraakte neerwaartse stralen op het kolompad en 3.280 op het volumepad. De 4.096 monsters liggen op offsets 8, 24, …, 1.016 langs X en Z. De oorspronkelijke voxelkolommen geven 4.096 hits. Met Y=0 bij een miss is de gemiddelde absolute hoogteafwijking 22,56 voxels voor het kolompad en 33,44 voor het volumepad. Meer dekking gaat in deze fixture samen met grotere hoogteafwijking. `--volume-smoke` rapporteert beide grootheden. Grotten, overhangen en materiaalafwijkingen vergen ook andere stralen en aanvullende criteria.

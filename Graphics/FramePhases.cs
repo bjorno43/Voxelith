@@ -34,6 +34,8 @@ internal struct FramePhases(bool enabled)
     public PhaseMeasurement StateSample, OverlaySample;
     public PhaseMeasurement WindowBuild, WindowEvict, WindowOrder, LodBuildTree, LodPrune, LodOrder;
     public int LodPlanned, LodRetained;
+    public VolumePlanMetrics VolumePlan;
+    public long VolumeInstallTicks;
     public readonly PhaseStart Start() => Enabled ? StartMeasured() : default;
     public static PhaseStart StartMeasured() => new(Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread());
 

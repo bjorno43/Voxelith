@@ -10,7 +10,7 @@ using Voxelith.World;
 namespace Voxelith.Benchmarks;
 
 internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool volumetric, int horizontalRadius,
-    int verticalRadius, bool verify, bool localPublication)
+    int verticalRadius, bool verify, bool localPublication, bool asyncPlanning)
 {
     private const float LegSeconds = 3;
     private const int HorizontalDistance = 2048;
@@ -52,8 +52,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private long uploads;
 
     public static int Run(int seed, string generator, bool volumetric, int horizontalRadius, int verticalRadius,
-        bool verify = false, bool localPublication = false) =>
-        new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify, localPublication).Execute();
+        bool verify = false, bool localPublication = false, bool asyncPlanning = false) =>
+        new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify, localPublication, asyncPlanning).Execute();
 
     private int Execute()
     {
@@ -81,7 +81,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         using var oldNear = volumetric ? null : new TerrainStreamer(terrain, PublishColumn, oldLod!.Invalidate,
             incremental: true, batched: true);
         using var newLod = volumetric ? new VolumeLodStreamer(terrain, PublishVolume,
-            Coverage with { LocalPublication = localPublication }) : null;
+            Coverage with { LocalPublication = localPublication, AsyncPlanning = asyncPlanning }) : null;
+        if (newLod != null) newLod.OnAsyncPlan = publicationTrace.RecordAsyncPlan;
         using var newNear = volumetric ? new SectionStreamer(terrain, null) : null;
         oldNear?.SetDetailRadius(horizontalRadius);
         newNear?.SetRadii(horizontalRadius, verticalRadius);
@@ -307,6 +308,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private void Save(VulkanRenderer graphics)
     {
         string mode = volumetric ? localPublication ? "volume-local" : "volume" : "legacy";
+        if (asyncPlanning) mode += "-async";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"compat-{generator}-{mode}-{(verify ? "verify-" : "")}{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);
