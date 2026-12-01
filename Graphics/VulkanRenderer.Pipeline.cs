@@ -210,6 +210,11 @@ internal sealed unsafe partial class VulkanRenderer
         string shader = reader.ReadToEnd();
         if (palette != null)
             shader = shader.Replace("/* MATERIAL_PALETTE */", palette, StringComparison.Ordinal);
+        return CompileSource(filename, kind, shader);
+    }
+
+    internal static byte[] CompileSource(string filename, ShaderKind kind, string shader)
+    {
         byte[] source = Encoding.UTF8.GetBytes(shader);
 
         using var shaderc = Shaderc.GetApi();

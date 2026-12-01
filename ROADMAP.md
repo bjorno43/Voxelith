@@ -11,6 +11,7 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine gebruiken v1 en standaard kolomstreaming met quadtree-LOD. `vertical` gebruikt v2 en standaard volumetrische LOD 0–6. |
 | Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
 | Kwaliteitskeuze | De tweede proef vond bij vergelijkbare driehoeken en bytes vooral winst op Flat. Op Hills, Alpine en Vertical bood de geschatte foutreductie gemiddeld geen voordeel boven celgrootteprioriteit. De interactieve demo behoudt afstandsgestuurde LOD. [Besluit en meetgegevens](docs/benchmarks/2026-12-01-volume-split-gain/README.md) |
+| Materiaalfundering | LOD-kwaliteitsproeven afgesloten in `d2f3a0c`. Er ligt een ontwerp met een gemeten prototype voor sleutels, uint-handles, sectiepaletten, GPU-slots en v3-conversie. De eerstvolgende implementatiestap is register en savecontract. [Voorstel](docs/materiaalregister-en-opslag.md) · [Proef op vier werelden](docs/benchmarks/2026-12-01-material-storage/README.md) |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 
@@ -91,7 +92,7 @@ De eerste Alpine-vluchten op de RTX 2070 SUPER haalden bij 7 × 7, 17 × 17 en 3
 3. **Verticale streaming. Afgerond.** De sectiestreamer gebruikt verticale hysteresis, begrensde worker- en publicatiebudgetten en afzonderlijke registratie voor data en meshes. Queries en meshing behandelen onbekende secties expliciet. De deterministische wereld `vertical` gebruikt v2. [Savecontract en benchmark](docs/vertical-streaming.md)
 4. **Volumetrische LOD. Afgerond.** De XZ-quadtree combineert met onafhankelijke verticale bricks. Een atomair gepubliceerde volumeselectie houdt oude dekking zichtbaar totdat de vervangende cut klaar is. Greedy meshing gebruikt één eigenaar per blootgesteld grensvlak op alle zes zijden. [Ontwerpbeslissingen en metingen](docs/volumetric-lod.md)
 
-Error-based LOD is geparkeerd na twee kwaliteitsproeven. Afstand bepaalt de interactieve selectie. De volgende ontwerpproef betreft lokale sectiepaletten en bredere globale materiaal-ID’s. Vergelijk hun kosten voor opslag, edits, greedy meshing, LOD-stemming en indirecte rendering.
+Error-based LOD is geparkeerd na twee kwaliteitsproeven. Afstand bepaalt de interactieve selectie. De materiaalproef heeft opslag, meshing, stemkosten en shaderomvang gekwantificeerd. Bij integratie volgen routevergelijkingen voor streaming, edit-to-present en GPU-tijd. [Ontwerp en acceptatievolgorde](docs/materiaalregister-en-opslag.md)
 
 ## Voorgestelde prestatiedoelen
 

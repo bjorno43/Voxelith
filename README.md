@@ -111,6 +111,8 @@ De gearchiveerde foutgestuurde proef draait via `dotnet run -c QualityPilot -- -
 
 Gebruik `--volume-gain-study alpine` voor de offline vergelijking van één of twee splits bij gemeten meshkosten. Dezelfde vier wereldnamen zijn beschikbaar. De twee nieuwe seeds bevestigden vooral op Flat een voordeel van vooruitkijken naar de kleinkinderen. Afstand blijft de kwaliteitskeuze voor de demo. [Tweede kwaliteitsproef](docs/benchmarks/2026-12-01-volume-split-gain/README.md)
 
+Met `--material-storage-study` meet je offline de opslag en meshtijd van lokale sectiepaletten op alle vier werelden. De proef controleert ook brede materiaalhandles, save-identiteit, materiaalstemming en shaderpacking. [Materiaalontwerp](docs/materiaalregister-en-opslag.md) · [Metingen en testcondities](docs/benchmarks/2026-12-01-material-storage/README.md)
+
 ## Werelden opslaan
 
 `dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.

@@ -7,6 +7,8 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--material-storage-study"])
+    return MaterialStorageStudy.Run(seed);
 if (args is ["--volume-gain-study", var gainWorld] && gainWorld is "flat" or "hills" or "alpine" or "vertical")
     return VolumeGainStudy.Run(gainWorld);
 if (args is ["--volume-quality-study", var studyWorld, var studyMode, .. var studyOptions])
