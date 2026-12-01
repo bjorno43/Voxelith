@@ -12,6 +12,9 @@ internal static class VolumeSmoke
         VerifySeams();
         VolumeSeamGeometrySmoke.Run();
         VolumeLod6Smoke.Run();
+#if VOLUME_QUALITY_PILOT
+        VolumeErrorSmoke.Run();
+#endif
         LegacyVolumeSmoke.Run();
         VerifySampling();
         VerifyPublication();

@@ -3,8 +3,13 @@ namespace Voxelith.World;
 internal enum VolumePlannerVariant { Full, Topology, Frontier, Incremental }
 
 internal readonly record struct VolumeLodSettings(int HorizontalDistance, int VerticalDistance, int Workers,
-    bool LocalPublication = false, bool AsyncPlanning = false, VolumePlannerVariant Planner = VolumePlannerVariant.Full)
+    bool LocalPublication = false, bool AsyncPlanning = true, VolumePlannerVariant Planner = VolumePlannerVariant.Incremental)
 {
+#if VOLUME_QUALITY_PILOT
+    // Supplied only by the bounded quality experiment, never by an interactive save.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal VolumeErrorSamples? ErrorSamples { get; init; }
+#endif
     public const int DefaultHorizontal = 2048;
     public const int DefaultVertical = 512;
     public const int MinDistance = 128;

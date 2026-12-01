@@ -102,6 +102,9 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
 
     public void Invalidate(Cell cell)
     {
+#if VOLUME_QUALITY_PILOT
+        if (settings?.ErrorSamples?.Intersects(cell) == true) DiscardErrorSamples();
+#endif
         var section = SectionCoord.FromCell(cell);
         if (settings is not { AsyncPlanning: true }) editedSections.Add(section);
         observedRevision = terrain.EditRevision;
@@ -124,6 +127,16 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         }
         Cancel();
     }
+
+#if VOLUME_QUALITY_PILOT
+    // The pilot has immutable precomputed samples. An intersecting edit returns to distance selection.
+    private void DiscardErrorSamples()
+    {
+        if (settings?.ErrorSamples == null) return;
+        settings = settings.Value with { ErrorSamples = null };
+        activeRequest = null;
+    }
+#endif
 
     public void Tick(SectionCoord focus, SectionBox detail, int pending, int available,
         Func<VolumeMesh, bool>? uploaded = null)

@@ -266,6 +266,9 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         if (volumeSettings is { AsyncPlanning: true } planning)
             prefix += planning.Planner == VolumePlannerVariant.Full ? "-async" : $"-{planning.Planner.ToString().ToLowerInvariant()}";
         if (longStress) run = "stress-long";
+#if VOLUME_QUALITY_PILOT
+        if (volumeSettings?.ErrorSamples is { } errors) prefix += $"-error{errors.Threshold}";
+#endif
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"{prefix}-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);

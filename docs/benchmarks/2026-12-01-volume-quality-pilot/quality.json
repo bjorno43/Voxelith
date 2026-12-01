@@ -1,0 +1,1787 @@
+[
+  {
+    "World": "alpine",
+    "Seed": 1337,
+    "Pixels": 12,
+    "CatalogBricks": 42,
+    "BuildMs": 464.1382,
+    "BuildAllocatedBytes": 7493064,
+    "Results": {
+      "HistoricalLod6": {
+        "Both": 3280,
+        "Missed": 816,
+        "Extra": 0,
+        "Neither": 0,
+        "HeightError": {
+          "Mean": 38.44573170731707,
+          "P95": 57,
+          "Maximum": 61
+        },
+        "WrongTopMaterial": 1565,
+        "Features": {
+          "enclosedGap": {
+            "Original": 936,
+            "Retained": 0
+          },
+          "overhangingRun": {
+            "Original": 936,
+            "Retained": 0
+          },
+          "thinRaisedRun": {
+            "Original": 621,
+            "Retained": 0
+          },
+          "rockShelf": {
+            "Original": 212,
+            "Retained": 0
+          },
+          "caveBelowZero": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "floatingPlatform": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "treeTop": {
+            "Original": 207,
+            "Retained": 0
+          }
+        }
+      },
+      "Views": [
+        {
+          "Method": "distance",
+          "View": "south",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 2464,
+            "Missed": 87,
+            "Extra": 325,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 174,
+            "UpperOutlinePixels1080": {
+              "Mean": 18.39080459770115,
+              "P95": 60,
+              "Maximum": 90
+            }
+          },
+          "Top": {
+            "Both": 3280,
+            "Missed": 816,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 38.44573170731707,
+              "P95": 57,
+              "Maximum": 61
+            },
+            "WrongTopMaterial": 1565,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "distance",
+          "View": "east",
+          "Leaves": 320,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 30,
+          "Silhouette": {
+            "Both": 2836,
+            "Missed": 8,
+            "Extra": 171,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 9.214659685863875,
+              "P95": 20,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "distance",
+          "View": "northwest",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 1415,
+            "Missed": 24,
+            "Extra": 128,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 10.854700854700855,
+              "P95": 20,
+              "Maximum": 40
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "south",
+          "Leaves": 172,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 51,
+          "Silhouette": {
+            "Both": 2531,
+            "Missed": 20,
+            "Extra": 48,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.6464088397790055,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 5.468017578125,
+              "P95": 15,
+              "Maximum": 40
+            },
+            "WrongTopMaterial": 1231,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 21
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 24
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 24
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 23
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 8
+              }
+            }
+          }
+        },
+        {
+          "Method": "error",
+          "View": "east",
+          "Leaves": 434,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 54,
+          "Silhouette": {
+            "Both": 2831,
+            "Missed": 13,
+            "Extra": 60,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.8743455497382198,
+              "P95": 10,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "northwest",
+          "Leaves": 166,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 45,
+          "Silhouette": {
+            "Both": 1435,
+            "Missed": 4,
+            "Extra": 17,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 1.7094017094017093,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "south",
+          "Leaves": 169,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 48,
+          "Silhouette": {
+            "Both": 2532,
+            "Missed": 19,
+            "Extra": 48,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.591160220994475,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 5.422119140625,
+              "P95": 14,
+              "Maximum": 40
+            },
+            "WrongTopMaterial": 1221,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 18
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 21
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 21
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 20
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 8
+              }
+            }
+          }
+        },
+        {
+          "Method": "step-control",
+          "View": "east",
+          "Leaves": 434,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 54,
+          "Silhouette": {
+            "Both": 2831,
+            "Missed": 13,
+            "Extra": 60,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.8743455497382198,
+              "P95": 10,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "northwest",
+          "Leaves": 148,
+          "QualitySplitCount": 28,
+          "BalanceAddedBricks": 39,
+          "Silhouette": {
+            "Both": 1435,
+            "Missed": 4,
+            "Extra": 17,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 1.7094017094017093,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        }
+      ]
+    }
+  },
+  {
+    "World": "flat",
+    "Seed": 1337,
+    "Pixels": 12,
+    "CatalogBricks": 42,
+    "BuildMs": 339.337,
+    "BuildAllocatedBytes": 9007200,
+    "Results": {
+      "HistoricalLod6": {
+        "Both": 4096,
+        "Missed": 0,
+        "Extra": 0,
+        "Neither": 0,
+        "HeightError": {
+          "Mean": 12,
+          "P95": 12,
+          "Maximum": 12
+        },
+        "WrongTopMaterial": 0,
+        "Features": {
+          "enclosedGap": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "overhangingRun": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "thinRaisedRun": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "rockShelf": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "caveBelowZero": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "floatingPlatform": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "treeTop": {
+            "Original": 0,
+            "Retained": 0
+          }
+        }
+      },
+      "Views": [
+        {
+          "Method": "distance",
+          "View": "south",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 2138,
+            "Missed": 0,
+            "Extra": 217,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 11.988950276243093,
+              "P95": 20,
+              "Maximum": 30
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 12,
+              "P95": 12,
+              "Maximum": 12
+            },
+            "WrongTopMaterial": 0,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "distance",
+          "View": "east",
+          "Leaves": 256,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 30,
+          "Silhouette": {
+            "Both": 2296,
+            "Missed": 0,
+            "Extra": 252,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 13.193717277486911,
+              "P95": 20,
+              "Maximum": 30
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "distance",
+          "View": "northwest",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 1247,
+            "Missed": 0,
+            "Extra": 94,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 8.034188034188034,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "south",
+          "Leaves": 175,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 54,
+          "Silhouette": {
+            "Both": 2138,
+            "Missed": 0,
+            "Extra": 121,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 6.685082872928176,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 8,
+              "P95": 12,
+              "Maximum": 12
+            },
+            "WrongTopMaterial": 0,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "error",
+          "View": "east",
+          "Leaves": 355,
+          "QualitySplitCount": 28,
+          "BalanceAddedBricks": 51,
+          "Silhouette": {
+            "Both": 2296,
+            "Missed": 0,
+            "Extra": 104,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 5.445026178010472,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "northwest",
+          "Leaves": 118,
+          "QualitySplitCount": 18,
+          "BalanceAddedBricks": 39,
+          "Silhouette": {
+            "Both": 1247,
+            "Missed": 0,
+            "Extra": 44,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.7606837606837606,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "south",
+          "Leaves": 169,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 48,
+          "Silhouette": {
+            "Both": 2138,
+            "Missed": 0,
+            "Extra": 133,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 7.348066298342541,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 9,
+              "P95": 12,
+              "Maximum": 12
+            },
+            "WrongTopMaterial": 0,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "step-control",
+          "View": "east",
+          "Leaves": 370,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 54,
+          "Silhouette": {
+            "Both": 2296,
+            "Missed": 0,
+            "Extra": 105,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 5.49738219895288,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "northwest",
+          "Leaves": 148,
+          "QualitySplitCount": 28,
+          "BalanceAddedBricks": 39,
+          "Silhouette": {
+            "Both": 1247,
+            "Missed": 0,
+            "Extra": 25,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 2.1367521367521367,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        }
+      ]
+    }
+  },
+  {
+    "World": "hills",
+    "Seed": 1337,
+    "Pixels": 12,
+    "CatalogBricks": 42,
+    "BuildMs": 379.1862,
+    "BuildAllocatedBytes": 9007200,
+    "Results": {
+      "HistoricalLod6": {
+        "Both": 4096,
+        "Missed": 0,
+        "Extra": 0,
+        "Neither": 0,
+        "HeightError": {
+          "Mean": 7.085205078125,
+          "P95": 15,
+          "Maximum": 20
+        },
+        "WrongTopMaterial": 199,
+        "Features": {
+          "enclosedGap": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "overhangingRun": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "thinRaisedRun": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "rockShelf": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "caveBelowZero": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "floatingPlatform": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "treeTop": {
+            "Original": 0,
+            "Retained": 0
+          }
+        }
+      },
+      "Views": [
+        {
+          "Method": "distance",
+          "View": "south",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 2280,
+            "Missed": 9,
+            "Extra": 87,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 5.303867403314917,
+              "P95": 20,
+              "Maximum": 50
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 7.085205078125,
+              "P95": 15,
+              "Maximum": 20
+            },
+            "WrongTopMaterial": 199,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "distance",
+          "View": "east",
+          "Leaves": 256,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 30,
+          "Silhouette": {
+            "Both": 2479,
+            "Missed": 7,
+            "Extra": 62,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.612565445026178,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "distance",
+          "View": "northwest",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 1322,
+            "Missed": 4,
+            "Extra": 24,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 2.393162393162393,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "south",
+          "Leaves": 169,
+          "QualitySplitCount": 31,
+          "BalanceAddedBricks": 51,
+          "Silhouette": {
+            "Both": 2280,
+            "Missed": 9,
+            "Extra": 53,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.425414364640884,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 4.134521484375,
+              "P95": 10,
+              "Maximum": 14
+            },
+            "WrongTopMaterial": 829,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "error",
+          "View": "east",
+          "Leaves": 337,
+          "QualitySplitCount": 25,
+          "BalanceAddedBricks": 42,
+          "Silhouette": {
+            "Both": 2482,
+            "Missed": 4,
+            "Extra": 64,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.56020942408377,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "northwest",
+          "Leaves": 91,
+          "QualitySplitCount": 12,
+          "BalanceAddedBricks": 30,
+          "Silhouette": {
+            "Both": 1322,
+            "Missed": 4,
+            "Extra": 23,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 2.3076923076923075,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "south",
+          "Leaves": 169,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 48,
+          "Silhouette": {
+            "Both": 2280,
+            "Missed": 9,
+            "Extra": 53,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.425414364640884,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 4.150634765625,
+              "P95": 10,
+              "Maximum": 14
+            },
+            "WrongTopMaterial": 844,
+            "Features": {
+              "enclosedGap": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "step-control",
+          "View": "east",
+          "Leaves": 370,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 54,
+          "Silhouette": {
+            "Both": 2481,
+            "Missed": 5,
+            "Extra": 58,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 3.298429319371728,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "northwest",
+          "Leaves": 148,
+          "QualitySplitCount": 28,
+          "BalanceAddedBricks": 39,
+          "Silhouette": {
+            "Both": 1325,
+            "Missed": 1,
+            "Extra": 18,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 1.623931623931624,
+              "P95": 10,
+              "Maximum": 10
+            }
+          },
+          "Top": null
+        }
+      ]
+    }
+  },
+  {
+    "World": "vertical",
+    "Seed": 1337,
+    "Pixels": 12,
+    "CatalogBricks": 148,
+    "BuildMs": 618.4304,
+    "BuildAllocatedBytes": 42618888,
+    "Results": {
+      "HistoricalLod6": {
+        "Both": 4096,
+        "Missed": 0,
+        "Extra": 0,
+        "Neither": 0,
+        "HeightError": {
+          "Mean": 58.4169921875,
+          "P95": 157,
+          "Maximum": 322
+        },
+        "WrongTopMaterial": 3475,
+        "Features": {
+          "enclosedGap": {
+            "Original": 1912,
+            "Retained": 0
+          },
+          "overhangingRun": {
+            "Original": 1912,
+            "Retained": 0
+          },
+          "thinRaisedRun": {
+            "Original": 570,
+            "Retained": 0
+          },
+          "rockShelf": {
+            "Original": 442,
+            "Retained": 0
+          },
+          "caveBelowZero": {
+            "Original": 1342,
+            "Retained": 0
+          },
+          "floatingPlatform": {
+            "Original": 128,
+            "Retained": 0
+          },
+          "treeTop": {
+            "Original": 0,
+            "Retained": 0
+          }
+        }
+      },
+      "Views": [
+        {
+          "Method": "distance",
+          "View": "south",
+          "Leaves": 1401,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 217,
+          "Silhouette": {
+            "Both": 9329,
+            "Missed": 539,
+            "Extra": 124,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 171,
+            "UpperOutlinePixels1080": {
+              "Mean": 63.91812865497076,
+              "P95": 150,
+              "Maximum": 530
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 30.30810546875,
+              "P95": 98,
+              "Maximum": 322
+            },
+            "WrongTopMaterial": 3317,
+            "Features": {
+              "enclosedGap": {
+                "Original": 1912,
+                "Retained": 21
+              },
+              "overhangingRun": {
+                "Original": 1912,
+                "Retained": 21
+              },
+              "thinRaisedRun": {
+                "Original": 570,
+                "Retained": 21
+              },
+              "rockShelf": {
+                "Original": 442,
+                "Retained": 21
+              },
+              "caveBelowZero": {
+                "Original": 1342,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 128,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "distance",
+          "View": "east",
+          "Leaves": 1289,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 126,
+          "Silhouette": {
+            "Both": 11584,
+            "Missed": 751,
+            "Extra": 4,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 185,
+            "UpperOutlinePixels1080": {
+              "Mean": 63.351351351351354,
+              "P95": 140,
+              "Maximum": 150
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "distance",
+          "View": "northwest",
+          "Leaves": 1394,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 210,
+          "Silhouette": {
+            "Both": 6276,
+            "Missed": 382,
+            "Extra": 24,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 113,
+            "UpperOutlinePixels1080": {
+              "Mean": 50.88495575221239,
+              "P95": 100,
+              "Maximum": 230
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "south",
+          "Leaves": 1541,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 217,
+          "Silhouette": {
+            "Both": 9410,
+            "Missed": 458,
+            "Extra": 120,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 171,
+            "UpperOutlinePixels1080": {
+              "Mean": 58.94736842105263,
+              "P95": 150,
+              "Maximum": 530
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 26.33447265625,
+              "P95": 90,
+              "Maximum": 322
+            },
+            "WrongTopMaterial": 3201,
+            "Features": {
+              "enclosedGap": {
+                "Original": 1912,
+                "Retained": 29
+              },
+              "overhangingRun": {
+                "Original": 1912,
+                "Retained": 29
+              },
+              "thinRaisedRun": {
+                "Original": 570,
+                "Retained": 29
+              },
+              "rockShelf": {
+                "Original": 442,
+                "Retained": 29
+              },
+              "caveBelowZero": {
+                "Original": 1342,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 128,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "error",
+          "View": "east",
+          "Leaves": 1541,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 182,
+          "Silhouette": {
+            "Both": 11691,
+            "Missed": 644,
+            "Extra": 5,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 185,
+            "UpperOutlinePixels1080": {
+              "Mean": 57.78378378378378,
+              "P95": 120,
+              "Maximum": 150
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "northwest",
+          "Leaves": 1702,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 308,
+          "Silhouette": {
+            "Both": 6404,
+            "Missed": 254,
+            "Extra": 24,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 114,
+            "UpperOutlinePixels1080": {
+              "Mean": 40.08771929824562,
+              "P95": 80,
+              "Maximum": 230
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "south",
+          "Leaves": 1450,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 154,
+          "Silhouette": {
+            "Both": 9410,
+            "Missed": 458,
+            "Extra": 120,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 171,
+            "UpperOutlinePixels1080": {
+              "Mean": 58.94736842105263,
+              "P95": 150,
+              "Maximum": 530
+            }
+          },
+          "Top": {
+            "Both": 4096,
+            "Missed": 0,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 26.33447265625,
+              "P95": 90,
+              "Maximum": 322
+            },
+            "WrongTopMaterial": 3201,
+            "Features": {
+              "enclosedGap": {
+                "Original": 1912,
+                "Retained": 29
+              },
+              "overhangingRun": {
+                "Original": 1912,
+                "Retained": 29
+              },
+              "thinRaisedRun": {
+                "Original": 570,
+                "Retained": 29
+              },
+              "rockShelf": {
+                "Original": 442,
+                "Retained": 29
+              },
+              "caveBelowZero": {
+                "Original": 1342,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 128,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 0,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "step-control",
+          "View": "east",
+          "Leaves": 1555,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 196,
+          "Silhouette": {
+            "Both": 11942,
+            "Missed": 393,
+            "Extra": 79,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 188,
+            "UpperOutlinePixels1080": {
+              "Mean": 23.404255319148938,
+              "P95": 80,
+              "Maximum": 100
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "northwest",
+          "Leaves": 1709,
+          "QualitySplitCount": 32,
+          "BalanceAddedBricks": 315,
+          "Silhouette": {
+            "Both": 6487,
+            "Missed": 171,
+            "Extra": 57,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 114,
+            "UpperOutlinePixels1080": {
+              "Mean": 26.140350877192983,
+              "P95": 70,
+              "Maximum": 230
+            }
+          },
+          "Top": null
+        }
+      ]
+    }
+  },
+  {
+    "World": "alpine",
+    "Seed": 1337,
+    "Pixels": 48,
+    "CatalogBricks": 42,
+    "BuildMs": 456.7074,
+    "BuildAllocatedBytes": 7493064,
+    "Results": {
+      "HistoricalLod6": {
+        "Both": 3280,
+        "Missed": 816,
+        "Extra": 0,
+        "Neither": 0,
+        "HeightError": {
+          "Mean": 38.44573170731707,
+          "P95": 57,
+          "Maximum": 61
+        },
+        "WrongTopMaterial": 1565,
+        "Features": {
+          "enclosedGap": {
+            "Original": 936,
+            "Retained": 0
+          },
+          "overhangingRun": {
+            "Original": 936,
+            "Retained": 0
+          },
+          "thinRaisedRun": {
+            "Original": 621,
+            "Retained": 0
+          },
+          "rockShelf": {
+            "Original": 212,
+            "Retained": 0
+          },
+          "caveBelowZero": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "floatingPlatform": {
+            "Original": 0,
+            "Retained": 0
+          },
+          "treeTop": {
+            "Original": 207,
+            "Retained": 0
+          }
+        }
+      },
+      "Views": [
+        {
+          "Method": "distance",
+          "View": "south",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 2464,
+            "Missed": 87,
+            "Extra": 325,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 174,
+            "UpperOutlinePixels1080": {
+              "Mean": 18.39080459770115,
+              "P95": 60,
+              "Maximum": 90
+            }
+          },
+          "Top": {
+            "Both": 3280,
+            "Missed": 816,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 38.44573170731707,
+              "P95": 57,
+              "Maximum": 61
+            },
+            "WrongTopMaterial": 1565,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 0
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 0
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 0
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 0
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "distance",
+          "View": "east",
+          "Leaves": 320,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 30,
+          "Silhouette": {
+            "Both": 2836,
+            "Missed": 8,
+            "Extra": 171,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 9.214659685863875,
+              "P95": 20,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "distance",
+          "View": "northwest",
+          "Leaves": 25,
+          "QualitySplitCount": 0,
+          "BalanceAddedBricks": 0,
+          "Silhouette": {
+            "Both": 1415,
+            "Missed": 24,
+            "Extra": 128,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 10.854700854700855,
+              "P95": 20,
+              "Maximum": 40
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "south",
+          "Leaves": 148,
+          "QualitySplitCount": 27,
+          "BalanceAddedBricks": 42,
+          "Silhouette": {
+            "Both": 2526,
+            "Missed": 25,
+            "Extra": 118,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 7.845303867403315,
+              "P95": 20,
+              "Maximum": 30
+            }
+          },
+          "Top": {
+            "Both": 4040,
+            "Missed": 56,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 12.046782178217821,
+              "P95": 27,
+              "Maximum": 60
+            },
+            "WrongTopMaterial": 1285,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 10
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 11
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 11
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 10
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 3
+              }
+            }
+          }
+        },
+        {
+          "Method": "error",
+          "View": "east",
+          "Leaves": 365,
+          "QualitySplitCount": 15,
+          "BalanceAddedBricks": 36,
+          "Silhouette": {
+            "Both": 2837,
+            "Missed": 7,
+            "Extra": 108,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 6.0732984293193715,
+              "P95": 10,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "error",
+          "View": "northwest",
+          "Leaves": 61,
+          "QualitySplitCount": 6,
+          "BalanceAddedBricks": 18,
+          "Silhouette": {
+            "Both": 1433,
+            "Missed": 6,
+            "Extra": 55,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 5.128205128205129,
+              "P95": 10,
+              "Maximum": 20
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "south",
+          "Leaves": 109,
+          "QualitySplitCount": 19,
+          "BalanceAddedBricks": 27,
+          "Silhouette": {
+            "Both": 2521,
+            "Missed": 30,
+            "Extra": 129,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 181,
+            "UpperOutlinePixels1080": {
+              "Mean": 8.56353591160221,
+              "P95": 20,
+              "Maximum": 50
+            }
+          },
+          "Top": {
+            "Both": 4040,
+            "Missed": 56,
+            "Extra": 0,
+            "Neither": 0,
+            "HeightError": {
+              "Mean": 12.18391089108911,
+              "P95": 27,
+              "Maximum": 60
+            },
+            "WrongTopMaterial": 1238,
+            "Features": {
+              "enclosedGap": {
+                "Original": 936,
+                "Retained": 1
+              },
+              "overhangingRun": {
+                "Original": 936,
+                "Retained": 1
+              },
+              "thinRaisedRun": {
+                "Original": 621,
+                "Retained": 1
+              },
+              "rockShelf": {
+                "Original": 212,
+                "Retained": 1
+              },
+              "caveBelowZero": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "floatingPlatform": {
+                "Original": 0,
+                "Retained": 0
+              },
+              "treeTop": {
+                "Original": 207,
+                "Retained": 0
+              }
+            }
+          }
+        },
+        {
+          "Method": "step-control",
+          "View": "east",
+          "Leaves": 323,
+          "QualitySplitCount": 5,
+          "BalanceAddedBricks": 24,
+          "Silhouette": {
+            "Both": 2836,
+            "Missed": 8,
+            "Extra": 171,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 191,
+            "UpperOutlinePixels1080": {
+              "Mean": 9.214659685863875,
+              "P95": 20,
+              "Maximum": 60
+            }
+          },
+          "Top": null
+        },
+        {
+          "Method": "step-control",
+          "View": "northwest",
+          "Leaves": 40,
+          "QualitySplitCount": 3,
+          "BalanceAddedBricks": 6,
+          "Silhouette": {
+            "Both": 1438,
+            "Missed": 1,
+            "Extra": 105,
+            "MaskPixels": 20736,
+            "MatchedOutlineColumns": 117,
+            "UpperOutlinePixels1080": {
+              "Mean": 8.974358974358974,
+              "P95": 20,
+              "Maximum": 30
+            }
+          },
+          "Top": null
+        }
+      ]
+    }
+  }
+]

@@ -52,7 +52,7 @@ naadcorrectie heeft het aparte checkpoint "Fix volumetric LOD seam triangle
 coverage". Checkpoint 04de85e bevat mijlpaal B, compatibele volumetrische
 LOD voor legacywerelden. Checkpoint 4c731eb bevat lokale publicatie uit C.
 Checkpoint 2e5cdd4 bevat workerplanning en begrensde installatie uit D1.
-D2 staat onder "Milestone D2: incrementally plan volumetric LOD".
+D2 staat in checkpoint f4d3be7.
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -197,8 +197,32 @@ De matrix telt 160 runs en een stresstest van 63 seconden. Over de
 vergelijkbare runs daalde de totale workertijd met circa 32% en de
 workerallocatie met circa 67%. Het hoogste D2-vluchtframe was 17,72 ms.
 De trace registreerde 17,41 ms in de voorafgaande renderaanroep en
-0,0003 ms planinstallatie. De aanbevolen volgende standaard is
-incremental met volledige publicatie. De CLI-standaard is sync met full.
+0,0003 ms planinstallatie. De overeengekomen standaard voor volumetrische
+LOD 0–6 is incremental met volledige publicatie en waar mogelijk
+GPU-frustumculling. Vertical kiest dit pad automatisch. Hills, Flat en
+Alpine kiezen het met --volume-lod6. CPU-culling, alternatieve planners,
+lokale publicatie en de korte Vertical-referentie zijn beschikbaar.
+
+De eerste proef voor error-based LOD staat in docs/error-based-lod.md en
+docs/benchmarks/2026-12-01-volume-quality-pilot/. De oorspronkelijke voxels
+zijn de kwaliteitsreferentie. Reproduceer met dotnet run -c QualityPilot
+-- --volume-quality-study alpine quality (op één regel).
+De Alpine-fixture gaat van 816 naar nul gemiste stralen. De gemiddelde
+hoogtefout op gedeelde treffers daalt van 38,45 naar 5,47 voxels bij 12 px.
+Celgrootteprioriteit met hetzelfde splitbudget haalt 5,42 voxels. De
+proef houdt te weinig grotten en zwevende platforms herkenbaar.
+
+De tweede proef (--volume-gain-study) vergelijkt twee opeenvolgende
+splits met onafhankelijke X/Y/Z-probes, de oorspronkelijke voxels en
+werkelijk gemeshte, gebalanceerde selecties. Op de apart gehouden tegels
+won verwachte foutreductie per kosten twaalf keer van celgrootte, met
+21 gelijke uitkomsten en vijftien verliezen. De gemiddelde score op
+Flat verbeterde. De resultaten op de drie complexere werelden geven
+geen aanleiding om de methode interactief in te bouwen. De demo
+gebruikt afstand. Error-based LOD is geparkeerd. Alleen de aparte build
+QualityPilot compileert de proefkoppelingen in de planner en streamer.
+Volgende ontwerpvraag: materiaalregister, sectiepaletten en savemigratie.
+Zie docs/benchmarks/2026-12-01-volume-split-gain/.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de

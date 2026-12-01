@@ -80,11 +80,20 @@ internal sealed partial class VolumeLodStreamer
         VolumeCut cut;
         if (input.Settings.Planner != VolumePlannerVariant.Full)
         {
+#if VOLUME_QUALITY_PILOT
+            state.Topology ??= new(input.Bounds, input.Settings with { ErrorSamples = null });
+#else
             state.Topology ??= new(input.Bounds, input.Settings);
+#endif
             try
             {
+#if VOLUME_QUALITY_PILOT
+                cut = state.Topology.Plan(input.Request.Focus, input.Request.Detail, input.Coarse,
+                    input.Settings.Planner != VolumePlannerVariant.Topology, input.Settings.ErrorSamples);
+#else
                 cut = state.Topology.Plan(input.Request.Focus, input.Request.Detail, input.Coarse,
                     input.Settings.Planner != VolumePlannerVariant.Topology);
+#endif
             }
             catch (VolumeFrontierLimitException)
             {
@@ -94,6 +103,11 @@ internal sealed partial class VolumeLodStreamer
             }
         }
         else cut = FullCut();
+#if VOLUME_QUALITY_PILOT
+        if (input.ReuseCut && input.Settings.ErrorSamples != null && !ReferenceEquals(cut, input.Basis) &&
+            !cut.Leaves.SetEquals(input.Basis!.Leaves))
+            input = input with { ReuseCut = false };
+#endif
 
         var topology = state.Topology;
         var faces = input.Settings.Planner == VolumePlannerVariant.Incremental && topology != null
@@ -150,6 +164,9 @@ internal sealed partial class VolumeLodStreamer
         long metadata = 512L * cut.Leaves.Count + 64L * (input.Basis?.Leaves.Count ?? 0) +
             64L * input.Dirty.Count;
         metadata += (topology?.MetadataEstimate ?? 0) + state.CachedFaceBytes;
+#if VOLUME_QUALITY_PILOT
+        metadata += input.Settings.ErrorSamples?.PlanningBytesEstimate ?? 0;
+#endif
         if (faces != null) target.CompactNeighbors = new(target.Ordered.Length);
         foreach (var brick in target.Ordered)
         {
@@ -216,6 +233,9 @@ internal sealed partial class VolumeLodStreamer
         latestRequest = request;
         if (observedRevision != terrain.EditRevision)
         {
+#if VOLUME_QUALITY_PILOT
+            DiscardErrorSamples();
+#endif
             AbortAsyncStage();
             grids = [];
             allGridsDirty = true;

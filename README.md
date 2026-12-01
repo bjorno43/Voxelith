@@ -93,7 +93,7 @@ Het standaardvenster is 7 × 7 × 7 secties. Gebruik F6/F7 voor XZ (radius 0–1
 
 De wereld `vertical` gebruikt volumetrische LOD rond het detailvenster. De nieuwe selectie wisselt als geheel nadat de meshes en lege resultaten klaar zijn. Het zichtbereik is lokaal begrensd. Na een verre teleport kan de bestemming nog onbedekt zijn totdat de eerste grove selectie klaar is. Raycasts voor edits blijven beperkt tot bekende detaildata. [Volumetrische LOD en naden](docs/volumetric-lod.md)
 
-Gebruik `--volume-lod6` voor volumetrische LOD 0–6 in `vertical`, Hills, Flat en Alpine. De onafhankelijke opties `--lod-horizontal` en `--lod-vertical` verwachten afstanden in voxels. De standaardwaarden zijn 2.048 horizontaal en 512 boven en onder de camera. `--volume-jobs` stelt het aantal volumewerkjobs tussen 1 en 8 in. De detailradius gebruikt de bestaande opties. Je kunt dezelfde v1-save openen met beide renderpaden.
+`vertical` start met volumetrische LOD 0–6. Gebruik `--volume-lod6` om dit pad te kiezen voor Hills, Flat en Alpine, of om bij alle vier de werelden de afstanden en planner in te stellen. `--lod-horizontal` en `--lod-vertical` verwachten afstanden in voxels. De standaardwaarden zijn 2.048 horizontaal en 512 boven en onder de camera. `--volume-jobs` stelt het aantal volumewerkjobs tussen 1 en 8 in. Je kunt dezelfde v1-save openen met beide renderpaden. Gebruik `--volume-lod3` om de oorspronkelijke korte Vertical-selectie interactief te vergelijken.
 
 ~~~powershell
 dotnet run -c Release -- --world saves/vertical.json --generator vertical --volume-lod6 --lod-horizontal 2048 --lod-vertical 512
@@ -105,9 +105,11 @@ Voor Hills, Flat en Alpine blijft kolomstreaming met quadtree-LOD de standaard. 
 
 Met `--volume-lod6 --volume-publication local` kunnen onafhankelijke meshgroepen afzonderlijk publiceren. `--volume-publication full` selecteert de volledige partitiewisseling en is de standaard. Gebruik `--publication-smoke` voor de regressietest met opzettelijk vertraagde uploads. [Publicatiebenchmark](docs/benchmarks/2026-12-01-volume-publication/README.md)
 
-Gebruik `--volume-planner async` om voor LOD 0–6 de solver op een worker te draaien. Deze optie werkt met beide publicatiemodi. `--volume-planner sync` is de standaard en blijft de referentie. `--async-volume-smoke` controleert onder meer workerpariteit, verouderde resultaten en de uiteindelijke selectie na beweging. [Plannerbenchmark](docs/benchmarks/2026-12-01-async-volume-planner/README.md)
+Volumetrische LOD 0–6 gebruikt standaard `incremental + full`. `--volume-planner sync` kiest de synchrone afstandssolver, `async` de volledige workerplanner, en `topology` en `frontier` de tussenstappen van D2. Beide publicatiemodi zijn beschikbaar. Gebruik `--incremental-volume-smoke` voor pariteit over opeenvolgende selecties en `--async-volume-smoke` voor revisies en publicatie tijdens beweging. [D2-metingen](docs/benchmarks/2026-12-01-incremental-volume-planner/README.md)
 
-`--volume-planner incremental` kiest de D2-worker met cameradelta’s, een balanswerkfront en hergebruikte buurrelaties. De volledige workerplanner is beschikbaar met `async`. Gebruik `--incremental-volume-smoke` voor de pariteitstest over opeenvolgende selecties. [D2-metingen](docs/benchmarks/2026-12-01-incremental-volume-planner/README.md)
+De gearchiveerde foutgestuurde proef draait via `dotnet run -c QualityPilot -- --volume-quality-study alpine quality`. Kies `flat`, `hills`, `alpine` of `vertical`. Gebruik `distance` en `error` in plaats van `quality` voor de gepaarde Vulkan-routes. Een laatste getal stelt de foutdrempel in schermpixels in. [Technisch ontwerp](docs/error-based-lod.md) · [Meetresultaten](docs/benchmarks/2026-12-01-volume-quality-pilot/README.md)
+
+Gebruik `--volume-gain-study alpine` voor de offline vergelijking van één of twee splits bij gemeten meshkosten. Dezelfde vier wereldnamen zijn beschikbaar. De twee nieuwe seeds bevestigden vooral op Flat een voordeel van vooruitkijken naar de kleinkinderen. Afstand blijft de kwaliteitskeuze voor de demo. [Tweede kwaliteitsproef](docs/benchmarks/2026-12-01-volume-split-gain/README.md)
 
 ## Werelden opslaan
 
@@ -227,7 +229,7 @@ dotnet run -c Release -- --lod-benchmark
 
 Deze route schakelt de terrein-LOD van de interactieve demo in. Hij verwijdert een voxel, vliegt naar twee posities op afstand en controleert dat de grove mesh de opgeslagen editdata gebruikt. Terug bij de edit verifieert de route de oorspronkelijke voxelresolutie. Ook dekking op 2.048 voxel-eenheden, gemengde LOD-randen en de gezamenlijke uploadlimiet worden gecontroleerd. De resultaten komen onder `artifacts/benchmarks/lod-*/`. De [oorspronkelijke LOD-meting](docs/benchmarks/2026-11-29-lod-v1/README.md) gebruikte een hoogteveld.
 
-De interactieve demo gebruikt standaard CPU-frustumculling. Beide renderpaden gebruiken gedeelde vertexopslag. Voor het GPU-pad vult een Vulkan-computepass de buffer met indirecte draw-commando's. De metingen per modus staan in de [cullingvergelijking](docs/benchmarks/2026-11-29-gpu-culling/README.md).
+De interactieve volumetrische renderer kiest GPU-frustumculling op ondersteunde hardware. Bij ontbrekende Vulkan-features of compute-queue gebruikt hij CPU-culling. Met `VOXELITH_TERRAIN_RENDERER=cpu` kies je die referentie expliciet. Het kolompad start met CPU-culling. Beide renderpaden gebruiken gedeelde vertexopslag. Voor het GPU-pad vult een Vulkan-computepass de buffer met indirecte draw-commando's. [Cullingvergelijking](docs/benchmarks/2026-11-29-gpu-culling/README.md)
 
 ~~~powershell
 dotnet run -c Release -- --lod-benchmark unculled

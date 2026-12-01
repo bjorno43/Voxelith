@@ -8,6 +8,14 @@
     <RestorePackagesPath>$(MSBuildProjectDirectory)/.packages</RestorePackagesPath>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <!-- The archived quality experiment extends the distance planner only in this build. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'QualityPilot'">
+    <DefineConstants>$(DefineConstants);VOLUME_QUALITY_PILOT</DefineConstants>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'QualityPilot'">
+    <Compile Remove="Tests/VolumeErrorSmoke.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />

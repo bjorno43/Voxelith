@@ -7,6 +7,10 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--volume-gain-study", var gainWorld] && gainWorld is "flat" or "hills" or "alpine" or "vertical")
+    return VolumeGainStudy.Run(gainWorld);
+if (args is ["--volume-quality-study", var studyWorld, var studyMode, .. var studyOptions])
+    return VolumeQualityStudy.Run(seed, studyWorld, studyMode, studyOptions);
 if (args is ["--vulkan-lifetime-smoke"])
     return VulkanLifetimeSmoke.Run();
 if (args is ["--section-smoke"])
@@ -54,8 +58,8 @@ if (verticalArgument >= 0)
     }
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
-bool asyncPlanning = false;
-VolumePlannerVariant planner = VolumePlannerVariant.Full;
+bool asyncPlanning = true;
+VolumePlannerVariant planner = VolumePlannerVariant.Incremental;
 int plannerArgument = Array.IndexOf(args, "--volume-planner");
 if (plannerArgument >= 0)
 {
@@ -76,6 +80,16 @@ if (plannerArgument >= 0)
     args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
 }
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
+bool shortVolumeReference = args.Contains("--volume-lod3");
+if (shortVolumeReference)
+{
+    if (volumeOptIn >= 0)
+    {
+        Console.Error.WriteLine("Choose one volumetric LOD range.");
+        return 2;
+    }
+    args = args.Where(arg => arg != "--volume-lod3").ToArray();
+}
 bool localPublication = false;
 int publicationArgument = Array.IndexOf(args, "--volume-publication");
 if (publicationArgument >= 0)
@@ -106,6 +120,11 @@ if (volumeOptIn >= 0)
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
     volumeSettings = new(horizontal, vertical, jobs, localPublication, asyncPlanning, planner);
+}
+if (shortVolumeReference && args is not ([] or ["--world", _] or ["--world", _, "--generator", "vertical"]))
+{
+    Console.Error.WriteLine("--volume-lod3 selects the interactive Vertical reference.");
+    return 2;
 }
 if (args is ["--volume-sight"])
 {
@@ -212,7 +231,9 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
-    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async|topology|frontier|incremental]");
+    Console.Error.WriteLine("Volumetric options: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async|topology|frontier|incremental]. Vertical reference: --volume-lod3.");
+    Console.Error.WriteLine("Quality pilot: --volume-quality-study flat|hills|alpine|vertical quality|distance|error [pixels]");
+    Console.Error.WriteLine("Split gain study: --volume-gain-study flat|hills|alpine|vertical");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;
@@ -250,10 +271,15 @@ if (interactive)
         Console.Error.WriteLine("VOXELITH_TERRAIN_RENDERER must be 'cpu' or 'gpu'.");
         return 2;
     }
-    terrainMode = rendererChoice == "gpu" ? TerrainRenderMode.Gpu : TerrainRenderMode.Cpu;
     try
     {
-        openedSession = DemoWorlds.Open(savePath, seed, requestedGenerator);
+        openedSession = DemoWorlds.Open(savePath, seed, shortVolumeReference ? DemoWorlds.Vertical : requestedGenerator);
+        bool volumetricWorld = openedSession.Terrain.RequiresSectionStreaming || volumeSettings.HasValue;
+        if (openedSession.Terrain.RequiresSectionStreaming && !shortVolumeReference)
+            volumeSettings ??= new(VolumeLodSettings.DefaultHorizontal, VolumeLodSettings.DefaultVertical,
+                VolumeLodStreamer.JobLimit);
+        terrainMode = rendererChoice == "gpu" || (volumetricWorld && rendererChoice is null or "")
+            ? TerrainRenderMode.Gpu : TerrainRenderMode.Cpu;
         Console.WriteLine($"World save: {openedSession.Path} ({openedSession.Definition.GeneratorId}, seed {openedSession.Definition.Seed})");
     }
     catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)

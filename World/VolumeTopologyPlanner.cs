@@ -18,19 +18,38 @@ internal sealed class VolumeTopologyPlanner(WorldBounds bounds, VolumeLodSetting
     private SectionBox detail;
     private bool coarse;
     private int cameraExtraLeaves;
+#if VOLUME_QUALITY_PILOT
+    private HashSet<VolumeBrick>? qualitySplits;
+#endif
 
     public VolumeCut? Cut { get; private set; }
     public HashSet<VolumeBrick> Added { get; } = [];
     public HashSet<VolumeBrick> Removed { get; } = [];
     public int RootsReused { get; private set; }
     public int CameraVisits { get; private set; }
+#if VOLUME_QUALITY_PILOT
+    internal int QualitySplitCount => qualitySplits?.Count ?? 0;
+#endif
     public int BalanceVisits { get; private set; }
     public long MetadataEstimate => 64L * (cameraSplits.Count + support.Count) +
         96L * ((branches?.Count ?? 0) + (leaves?.Count ?? 0));
 
+#if VOLUME_QUALITY_PILOT
+    public VolumeCut Plan(SectionCoord focus, SectionBox targetDetail, bool targetCoarse, bool incrementalBalance,
+        VolumeErrorSamples? errorSamples = null)
+#else
     public VolumeCut Plan(SectionCoord focus, SectionBox targetDetail, bool targetCoarse, bool incrementalBalance)
+#endif
     {
         var target = VolumeRootWindow.Around(focus, targetDetail, bounds, RootLevel, settings);
+        bool reuseWindow = detail == targetDetail && coarse == targetCoarse;
+#if VOLUME_QUALITY_PILOT
+        var previousQuality = qualitySplits;
+        qualitySplits = targetCoarse ? null : errorSamples?.Select(focus, target, previousQuality);
+        bool qualityChanged = previousQuality != qualitySplits &&
+            (previousQuality == null || qualitySplits == null || !previousQuality.SetEquals(qualitySplits));
+        reuseWindow &= !qualityChanged;
+#endif
         Added.Clear();
         Removed.Clear();
         changedRoots.Clear();
@@ -43,7 +62,7 @@ internal sealed class VolumeTopologyPlanner(WorldBounds bounds, VolumeLodSetting
             roots++;
             bool retained = Cut != null && window.Contains(root);
             if (!retained) changedRoots.Add(root);
-            if (retained && detail == targetDetail && coarse == targetCoarse)
+            if (retained && reuseWindow)
             {
                 RootsReused++;
                 continue;
@@ -90,6 +109,9 @@ internal sealed class VolumeTopologyPlanner(WorldBounds bounds, VolumeLodSetting
         if (brick.Level == 0 || !IntersectsWorld(brick)) return false;
         CameraVisits++;
         bool split = !targetCoarse && target.Intersects(brick, brick.Level == 1 ? 0 : brick.Span / 2);
+#if VOLUME_QUALITY_PILOT
+        if (!split && !targetCoarse) split = qualitySplits?.Contains(brick) == true;
+#endif
         bool previous = cameraSplits.Contains(brick);
         if (!split) return previous && RemoveCamera(brick);
         if (previous && !coarse && detail.Contains(brick, bounds) && target.Contains(brick, bounds))
