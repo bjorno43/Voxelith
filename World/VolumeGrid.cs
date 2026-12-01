@@ -5,8 +5,7 @@ namespace Voxelith.World;
 internal sealed class VolumeGrid
 {
     private readonly SectionData detail;
-    private readonly Material[]? faces;
-    private readonly Material uniform;
+    private readonly CoarseFaces faces;
     private readonly Layer[]? layers;
     public VolumeBrick Brick { get; }
     public SectionState State { get; }
@@ -15,7 +14,7 @@ internal sealed class VolumeGrid
     public bool HasVariableLayers => layers != null;
     public int BottomY => layers == null ? Brick.Origin.Y : layers[0].Band.Y;
     public int TopY => layers == null ? Brick.Origin.Y + Brick.Size : layers[^1].Band.End;
-    private sealed record Layer(VolumeBand Band, Material Uniform, Material[]? Faces);
+    private sealed record Layer(VolumeBand Band, CoarseFaces Faces);
 
     public VolumeGrid(VolumeBrick brick, SectionData detail)
     {
@@ -25,30 +24,29 @@ internal sealed class VolumeGrid
         PayloadBytes = detail.PayloadBytes;
     }
 
-    private VolumeGrid(VolumeBrick brick, Material material, Material[]? faces = null)
+    private VolumeGrid(VolumeBrick brick, CoarseFaces faces)
     {
         Brick = brick;
-        uniform = material;
         this.faces = faces;
-        State = faces != null ? SectionState.Mixed : material == VoxelMaterial.Air ? SectionState.Empty : SectionState.Uniform;
-        PayloadBytes = faces?.Length ?? 0;
+        State = !faces.IsUniform ? SectionState.Mixed : faces.Uniform == 0 ? SectionState.Empty : SectionState.Uniform;
+        PayloadBytes = faces.PayloadBytes;
     }
 
     private VolumeGrid(VolumeBrick brick, Layer[] layers)
     {
         Brick = brick;
         this.layers = layers;
-        State = layers.All(layer => layer.Faces == null && layer.Uniform == VoxelMaterial.Air)
+        State = layers.All(layer => layer.Faces.IsUniform && layer.Faces.Uniform == VoxelMaterial.Air)
             ? SectionState.Empty : SectionState.Mixed;
-        PayloadBytes = layers.Sum(layer => layer.Faces?.Length ?? 0);
+        PayloadBytes = layers.Sum(layer => layer.Faces.PayloadBytes);
     }
 
-    public Material Face(int x, int y, int z, int direction)
+    public uint Face(int x, int y, int z, int direction)
     {
         int index = Terrain.Offset(x, y, z);
         if (Brick.Level == 0)
-            return detail.Legacy(index);
-        return faces == null ? uniform : faces[index * Mesher.DirectionCount + direction];
+            return detail.Get(index);
+        return faces.Get(index * Mesher.DirectionCount + direction);
     }
 
     public bool Contains(Cell cell)
@@ -70,7 +68,7 @@ internal sealed class VolumeGrid
         return null;
     }
 
-    public Material MaterialAt(Cell cell, int direction)
+    public uint MaterialAt(Cell cell, int direction)
     {
         var origin = Brick.Origin;
         if (layers != null)
@@ -81,7 +79,7 @@ internal sealed class VolumeGrid
             int step = layer.Band.Step;
             int index = ((cell.Z - origin.Z) / step * (Brick.Size / step) + (cell.X - origin.X) / step)
                 * Mesher.DirectionCount + direction;
-            return layer.Faces == null ? layer.Uniform : layer.Faces[index];
+            return layer.Faces.Get(index);
         }
         int level = Brick.Level;
         return Face((cell.X - origin.X) >> level, (cell.Y - origin.Y) >> level, (cell.Z - origin.Z) >> level, direction);
@@ -89,7 +87,7 @@ internal sealed class VolumeGrid
 
     public bool IsSolidAt(Cell cell) => MaterialAt(cell, 0) != VoxelMaterial.Air;
 
-    public static VolumeGrid Generate(Terrain terrain, VolumeBrick brick, IReadOnlyDictionary<Cell, Material> edits)
+    public static VolumeGrid Generate(Terrain terrain, VolumeBrick brick, IReadOnlyDictionary<Cell, uint> edits)
     {
         if (brick.Level == 0)
         {
@@ -98,42 +96,44 @@ internal sealed class VolumeGrid
             return new(brick, Terrain.ApplySectionEdits(detail, local));
         }
 
+        using var sample = Voxelith.Benchmarks.SectionWorkStudy.Measure(Voxelith.Benchmarks.SectionWorkStudy.Phase.LodGenerate);
         var generator = terrain.SectionGenerator;
         var origin = brick.Origin;
         var layout = terrain.VolumeBoundary.Layout(brick);
         if (layout != null)
         {
             if (layout.Length == 0)
-                return new(brick, VoxelMaterial.Air);
+                return new(brick, new CoarseFaces(0, null));
             var layers = new Layer[layout.Length];
             for (int i = 0; i < layout.Length; i++)
             {
                 var band = layout[i];
                 var material = GenerateMaterials(generator, new(origin.X, band.Y, origin.Z),
                     band.Step, brick.Size / band.Step, 1, edits);
-                layers[i] = material.AsSpan().ContainsAnyExcept(material[0]) ? new(band, VoxelMaterial.Air, material) :
-                    new(band, material[0], null);
+                layers[i] = new(band, material);
             }
             return new(brick, layers);
         }
-        if (edits.Count == 0 && generator.TryUniformSlab(origin.Y, origin.Y + brick.Size, out var uniform))
-            return new(brick, uniform);
+        if (edits.Count == 0 && generator.TryUniformSlabHandle(origin.Y, origin.Y + brick.Size, out var uniform))
+            return new(brick, new CoarseFaces(uniform, null));
 
         var faces = GenerateMaterials(generator, origin, brick.Step, Terrain.ChunkSize, Terrain.ChunkSize, edits);
-        return faces.AsSpan().ContainsAnyExcept(faces[0]) ? new(brick, VoxelMaterial.Air, faces) :
-            new(brick, faces[0]);
+        return new(brick, faces);
     }
 
-    private static Material[] GenerateMaterials(ISectionGenerator generator, Cell origin, int step, int side, int layers,
-        IReadOnlyDictionary<Cell, Material> edits)
+    private static CoarseFaces GenerateMaterials(ISectionGenerator generator, Cell origin, int step, int side, int layers,
+        IReadOnlyDictionary<Cell, uint> edits)
     {
         int stride = Math.Max(1, step / 4);
         int samples = step / stride, width = side * samples;
         int height = layers * samples;
-        var source = new Material[width * width * height];
+        bool wide = generator is not IByteSectionGenerator || edits.Values.Any(handle => handle > byte.MaxValue);
+        int length = checked(width * width * height);
         var legacy = stride > 1 ? generator as LegacySectionGenerator : null;
-        var top = legacy == null ? null : new Material[source.Length];
-        var bottom = legacy == null ? null : new Material[source.Length];
+        using var scratchUsage = Voxelith.Benchmarks.LodScratchStudy.Track(length, wide, legacy != null);
+        var source = new SampleBuffer(length, wide);
+        var top = legacy == null ? null : new Material[width * width * height];
+        var bottom = legacy == null ? null : new Material[width * width * height];
         for (int z = 0; z < width; z++)
         for (int x = 0; x < width; x++)
         {
@@ -141,7 +141,7 @@ internal sealed class VolumeGrid
             int line = (z * width + x) * height;
             if (legacy == null)
             {
-                generator.SampleVerticalLine(worldX, worldZ, origin.Y + stride / 2, stride, source.AsSpan(line, height));
+                source.Sample(generator, worldX, worldZ, origin.Y + stride / 2, stride, line, height);
                 continue;
             }
             var column = legacy.SampleColumn(worldX, worldZ);
@@ -177,11 +177,11 @@ internal sealed class VolumeGrid
             int sampleIndex = ((z / stride * width + x / stride) * height) + y / stride;
             if (sparseEdits)
             {
-                var previous = sampled ? source[sampleIndex] : generator.Sample(cell);
+                var previous = sampled ? source[sampleIndex] : generator.SampleHandle(cell);
                 int delta = (material != VoxelMaterial.Air ? 1 : 0) - (previous != VoxelMaterial.Air ? 1 : 0);
                 var correction = corrections.GetValueOrDefault(index);
                 // A changed anchor still supplies material votes. Undo its weighted occupancy change before adding the single edit.
-                Material representative = material == VoxelMaterial.Air ? previous : material;
+                uint representative = material == VoxelMaterial.Air ? previous : material;
                 if (correction.Material != VoxelMaterial.Air &&
                     (representative == VoxelMaterial.Air || correction.Material < representative))
                     representative = correction.Material;
@@ -197,26 +197,25 @@ internal sealed class VolumeGrid
             }
         }
 
-        var materials = new Material[side * side * layers * Mesher.DirectionCount];
-        Span<int> counts = stackalloc int[512];
-        Span<byte> ids = stackalloc byte[512];
-        counts.Clear();
-        var exposed = new LodMesher.MaterialVotes(counts[..256], ids[..256]);
-        var fallback = new LodMesher.MaterialVotes(counts[256..], ids[256..]);
-        var exact = stride > 1 && editedCells.Count != 0 ? new Material[step * step * step] : [];
+        Span<uint> page = stackalloc uint[SectionData.Volume];
+        var materials = new CoarseFaces.Builder(checked(side * side * layers * Mesher.DirectionCount), page);
+        Span<uint> keys = stackalloc uint[64], target = stackalloc uint[Mesher.DirectionCount];
+        Span<int> counts = stackalloc int[64];
+        var exposed = new MaterialVotes(keys[..32], counts[..32]);
+        var fallback = new MaterialVotes(keys[32..], counts[32..]);
+        var exact = stride > 1 && editedCells.Count != 0 ? new SampleBuffer(step * step * step, wide) : default;
         for (int y = 0; y < layers; y++)
         for (int z = 0; z < side; z++)
         for (int x = 0; x < side; x++)
         {
             int index = (y * side + z) * side + x;
-            var target = materials.AsSpan(index * Mesher.DirectionCount, Mesher.DirectionCount);
+            target.Clear();
             if (stride > 1 && editedCells.Contains(index))
             {
                 var cellOrigin = origin + new Cell(x * step, y * step, z * step);
                 for (int dz = 0; dz < step; dz++)
                 for (int dx = 0; dx < step; dx++)
-                    generator.SampleVerticalLine(cellOrigin.X + dx, cellOrigin.Z + dz, cellOrigin.Y, 1,
-                        exact.AsSpan((dz * step + dx) * step, step));
+                    exact.Sample(generator, cellOrigin.X + dx, cellOrigin.Z + dz, cellOrigin.Y, 1, (dz * step + dx) * step, step);
                 for (int dz = 0; dz < step; dz++)
                 for (int dx = 0; dx < step; dx++)
                 for (int dy = 0; dy < step; dy++)
@@ -227,21 +226,50 @@ internal sealed class VolumeGrid
             else
                 Aggregate(new(source, width, height, new(x * samples, y * samples, z * samples), samples, top, bottom),
                     target, ref exposed, ref fallback, sparseEdits ? sampleWeight : 1, corrections.GetValueOrDefault(index));
+            materials.Add(target);
         }
-        return materials;
+        return materials.Finish();
     }
 
-    private readonly record struct Samples(Material[] Source, int Width, int Height, Cell First, int Side,
+    private readonly struct SampleBuffer(int length, bool wide)
+    {
+        private readonly byte[]? small = wide ? null : new byte[length];
+        private readonly uint[]? large = wide ? new uint[length] : null;
+        public uint this[int index]
+        {
+            get => large == null ? small![index] : large[index];
+            set { if (large == null) small![index] = checked((byte)value); else large[index] = value; }
+        }
+        public void Sample(ISectionGenerator generator, int x, int z, int y, int stride, int offset, int count)
+        {
+            if (large == null)
+                generator.SampleVerticalLine(x, z, y, stride, small.AsSpan(offset, count));
+            else if (generator is IByteSectionGenerator)
+            {
+                Span<byte> narrow = stackalloc byte[count];
+                generator.SampleVerticalLine(x, z, y, stride, narrow);
+                for (int i = 0; i < count; i++) large[offset + i] = narrow[i];
+            }
+            else
+                for (int i = 0; i < count; i++)
+                {
+                    int height = y + i * stride;
+                    large[offset + i] = generator.Bounds.Contains(height) ? generator.SampleHandle(new(x, height, z)) : 0;
+                }
+        }
+    }
+
+    private readonly record struct Samples(SampleBuffer Source, int Width, int Height, Cell First, int Side,
         Material[]? Top = null, Material[]? Bottom = null)
     {
-        public Material At(Cell local)
+        public uint At(Cell local)
         {
             var p = local + First;
             return (uint)p.X < Width && (uint)p.Y < Height && (uint)p.Z < Width ?
                 Source[(p.Z * Width + p.X) * Height + p.Y] : VoxelMaterial.Air;
         }
 
-        public Material ExposedAt(Cell local, int side, Material fallback)
+        public uint ExposedAt(Cell local, int side, uint fallback)
         {
             var votes = side == 2 ? Top : side == 3 ? Bottom : null;
             if (votes == null) return fallback;
@@ -251,13 +279,13 @@ internal sealed class VolumeGrid
         }
     }
 
-    private readonly record struct EditCorrection(int Occupancy, Material Material);
+    private readonly record struct EditCorrection(int Occupancy, uint Material);
 
-    private static void Aggregate(Samples source, Span<Material> faces, ref LodMesher.MaterialVotes exposed,
-        ref LodMesher.MaterialVotes fallback, int sampleWeight = 1, EditCorrection correction = default)
+    private static void Aggregate(Samples source, Span<uint> faces, ref MaterialVotes exposed,
+        ref MaterialVotes fallback, int sampleWeight = 1, EditCorrection correction = default)
     {
         int size = source.Side, count = 0;
-        Material first = source.At(default);
+        uint first = source.At(default);
         bool uniform = true;
         for (int z = 0; z < size; z++)
         for (int x = 0; x < size; x++)

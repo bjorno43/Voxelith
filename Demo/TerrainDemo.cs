@@ -42,6 +42,7 @@ internal sealed class TerrainDemo : IDisposable
     private float yaw;
     private float pitch = -.48f;
     private bool captured;
+    private uint placement;
     private Vector2? lastMousePosition;
     private int smokeFrames;
     private double titleElapsed;
@@ -64,8 +65,9 @@ internal sealed class TerrainDemo : IDisposable
     public TerrainDemo(IWindow window, int seed, bool smoke, bool streamSmoke, BenchmarkRun? benchmark,
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
         TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
-        int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null)
+        int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null, uint placement = DemoMaterials.Stone)
     {
+        this.placement = placement;
         this.window = window;
         this.smoke = smoke;
         this.benchmark = benchmark;
@@ -391,7 +393,7 @@ internal sealed class TerrainDemo : IDisposable
             }
             if (session?.SaveError != null)
                 controls += " | Save failed (F5 retries)";
-            window.Title = $"Voxelith | {titleFrames / titleElapsed:F0} FPS | {controls}";
+            window.Title = $"Voxelith | {titleFrames / titleElapsed:F0} FPS | {controls}" + (session == null ? "" : $" | {session.Materials[placement].Key}");
             titleElapsed = 0;
             titleFrames = 0;
         }
@@ -526,6 +528,12 @@ internal sealed class TerrainDemo : IDisposable
             profiler = profiler == null ? profilerStorage : null;
             profiler?.Restart();
         }
+        if (session != null && key is Key.LeftBracket or Key.RightBracket)
+        {
+            int limit = session.WideEdits ? session.Materials.Count : 9;
+            int delta = key == Key.RightBracket ? 1 : -1;
+            placement = (uint)(1 + ((int)placement - 1 + delta + limit - 1) % (limit - 1));
+        }
         if (key == Key.F5)
             session?.RequestSave();
         if (session != null && streamer != null && key is Key.F6 or Key.F7)
@@ -618,16 +626,18 @@ internal sealed class TerrainDemo : IDisposable
         var target = terrain?.Cast(position, Forward, 18, stopAtUnknown: sections != null);
         if (target is not { } hit)
             return;
+        if (button == MouseButton.Middle && terrain!.TryGetHandle(hit.Hit, out var picked) && picked != 0)
+            placement = picked;
         if (button == MouseButton.Left)
             Edit(hit.Hit, VoxelMaterial.Air);
         if (button == MouseButton.Right && hit.Previous is Cell previous && !IsCameraCell(previous))
-            Edit(previous, DemoMaterials.Stone);
+            Edit(previous, placement);
     }
 
     private bool IsCameraCell(Cell cell) =>
         cell.X == MathF.Floor(position.X) && cell.Y == MathF.Floor(position.Y) && cell.Z == MathF.Floor(position.Z);
 
-    private void Edit(Cell cell, Material material)
+    private void Edit(Cell cell, MaterialHandle material)
     {
         if (sections != null)
         {

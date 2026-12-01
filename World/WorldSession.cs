@@ -13,22 +13,23 @@ internal sealed class WorldSession : IDisposable
     public WorldDefinition Definition { get; }
     public Terrain Terrain { get; }
     public MaterialRegistry Materials { get; }
+    public bool WideEdits => v3Keys != null;
     private readonly string[]? v3Keys;
     public string Path => store.Path;
     public string? SaveError { get; private set; }
 
-    private WorldSession(WorldSaveStore store, WorldDefinition definition, Terrain terrain, MaterialRegistry materials, IWorldSnapshot? save)
+    private WorldSession(WorldSaveStore store, WorldDefinition definition, Terrain terrain, MaterialRegistry materials, IWorldSnapshot? save, bool createV3)
     {
         this.store = store;
         Definition = definition;
         Terrain = terrain;
         Materials = materials;
-        v3Keys = (save as MaterialWorldSave)?.MaterialKeys;
+        v3Keys = (save as MaterialWorldSave)?.MaterialKeys ?? (save == null && createV3 ? [] : null);
         savedRevision = save != null ? Terrain.EditRevision : -1;
     }
 
     public static WorldSession Open(string path, WorldDefinition fallback, string? requestedGenerator,
-        GeneratorRegistry generators, MaterialRegistry materials, Action? beforeCommit = null)
+        GeneratorRegistry generators, MaterialRegistry materials, Action? beforeCommit = null, bool createV3 = false)
     {
         var store = new WorldSaveStore(path, beforeCommit);
         try
@@ -38,9 +39,9 @@ internal sealed class WorldSession : IDisposable
                 throw new InvalidDataException($"This world uses generator '{save.World.GeneratorId}'.");
             var definition = save?.World ?? fallback;
             if (save is MaterialWorldSave keyed) materials = materials.ForWorld(keyed.MaterialKeys);
-            var terrain = new Terrain(generators.CreateSections(definition), retainUnloadedEdits: true, sessionMaterials: materials);
+            var terrain = new Terrain(generators.CreateSections(definition), retainUnloadedEdits: true, sessionMaterials: materials, legacySave: save is not MaterialWorldSave && (save != null || !createV3));
             save?.Restore(terrain, materials);
-            return new WorldSession(store, definition, terrain, materials, save);
+            return new WorldSession(store, definition, terrain, materials, save, createV3);
         }
         catch
         {

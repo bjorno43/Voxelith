@@ -67,7 +67,7 @@ internal static class WorldSaveMigration
             foreach (var edit in chunk.Voxels)
             {
                 var (y, index) = edit.SectionAddress;
-                yield return (new(chunk.X, y, chunk.Z), index, edit.Material);
+                yield return (new(chunk.X, y, chunk.Z), index, checked((byte)edit.Material));
             }
         }
         else

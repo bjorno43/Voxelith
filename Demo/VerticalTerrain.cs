@@ -3,7 +3,7 @@ using Voxelith.World;
 
 namespace Voxelith.Demo;
 
-internal sealed class VerticalTerrain(int seed, bool tall = false) : ISectionGenerator
+internal sealed class VerticalTerrain(int seed, bool tall = false) : IByteSectionGenerator
 {
     public static readonly Vector3 Spawn = new(1, 326, 15);
     public WorldBounds Bounds { get; } = tall ? new(-32768, 32768) : new(-1024, 3072);

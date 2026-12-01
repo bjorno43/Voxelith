@@ -7,6 +7,11 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--wide-material-smoke"]) return WideMaterialSmoke.Run();
+if (args is ["--lod-material-study"]) return LodMaterialStudy.Run(seed);
+if (args is ["--material-gpu-study", var size, var culling, .. var extra] && int.TryParse(size, out int visible)
+    && visible is 8 or 256 or 4096 && culling is "gpu" or "cpu" or "verify" or "legacy" && extra is [] or ["high"])
+    return MaterialGpuStudy.Run(visible, Enum.Parse<TerrainRenderMode>(culling, true), extra.Length != 0);
 if (args is ["--convert-save", ..])
 {
     if (args is not ([_, _, _] or [_, _, _, "--legacy-material-map", _]))
@@ -241,6 +246,20 @@ TerrainRenderMode? lodBenchmarkMode = args switch
     _ => null
 };
 bool lodBenchmark = lodBenchmarkMode.HasValue;
+string? catalogPath = null, placementKey = null;
+foreach (string option in new[] { "--materials", "--place-material" })
+{
+    int index = Array.IndexOf(args, option);
+    if (index < 0) continue;
+    if (index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine($"{option} requires a value.");
+        return 2;
+    }
+    if (option == "--materials") catalogPath = args[index + 1]; else placementKey = args[index + 1];
+    args = [.. args[..index], .. args[(index + 2)..]];
+}
+uint placement = DemoMaterials.Stone;
 bool interactive = args.Length == 0;
 string savePath = Path.Combine("saves", "world.json");
 string? requestedGenerator = null;
@@ -258,6 +277,7 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
+    Console.Error.WriteLine("Interactive materials: --materials <catalog.json> [--place-material <namespace:key>]. New worlds with a catalog use v3.");
     Console.Error.WriteLine("Material saves: --convert-save <v1-or-v2-file> <new-v3-file> [--legacy-material-map <json>] | --material-save-smoke");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
     Console.Error.WriteLine("Volumetric options: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async|topology|frontier|incremental]. Vertical reference: --volume-lod3.");
@@ -292,6 +312,7 @@ WorldSession? openedSession = null;
 TerrainRenderMode terrainMode = lodBenchmarkMode ?? TerrainRenderMode.Legacy;
 if (profilerBenchmarkMode != null)
     terrainMode = profilerRenderer switch { "gpu" => TerrainRenderMode.Gpu, "verify" => TerrainRenderMode.Verify, _ => TerrainRenderMode.Cpu };
+if (!interactive && (catalogPath != null || placementKey != null)) return 2;
 if (interactive)
 {
     string? rendererChoice = Environment.GetEnvironmentVariable("VOXELITH_TERRAIN_RENDERER");
@@ -302,7 +323,16 @@ if (interactive)
     }
     try
     {
-        openedSession = DemoWorlds.Open(savePath, seed, shortVolumeReference ? DemoWorlds.Vertical : requestedGenerator);
+        var requested = shortVolumeReference ? DemoWorlds.Vertical : requestedGenerator;
+        var installed = catalogPath == null ? DemoMaterials.Registry : DemoMaterials.LoadCatalog(catalogPath);
+        openedSession = WorldSession.Open(savePath, new(seed, requested ?? DemoWorlds.Reference, 1), requested,
+            DemoWorlds.Generators, installed, createV3: catalogPath != null);
+        if (placementKey != null)
+        {
+            placement = openedSession.Materials.HandleOf(placementKey);
+            if (placement == 0 || (!openedSession.WideEdits && !MaterialRegistry.IsHistorical(placement)))
+                throw new InvalidDataException("Choose a solid material and use a v3 world for additional materials (--convert-save).");
+        }
         bool volumetricWorld = openedSession.Terrain.RequiresSectionStreaming || volumeSettings.HasValue;
         if (openedSession.Terrain.RequiresSectionStreaming && !shortVolumeReference)
             volumeSettings ??= new(VolumeLodSettings.DefaultHorizontal, VolumeLodSettings.DefaultVertical,
@@ -313,6 +343,7 @@ if (interactive)
     }
     catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
     {
+        openedSession?.Dispose();
         Console.Error.WriteLine($"Could not open world '{savePath}': {exception.Message}");
         return 1;
     }
@@ -355,7 +386,7 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     benchmark ? new BenchmarkRun(seed, benchmarkOutput) : null, streamBenchmark ? new StreamingBenchmark(seed) : null,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
-    stage, sectionStreaming ? verticalRadius : null, volumeSettings);
+    stage, sectionStreaming ? verticalRadius : null, volumeSettings, placement);
 VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;

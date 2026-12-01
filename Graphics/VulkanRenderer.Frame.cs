@@ -20,6 +20,9 @@ internal sealed unsafe partial class VulkanRenderer
     private readonly bool enableDepthProbe;
     private MappedBuffer depthProbe;
     private bool copyDepth;
+    private readonly bool enableColorProbe;
+    private MappedBuffer colorProbe;
+    internal bool ProbeColor { get; set; }
     private PipelineLayout layout;
     private Pipeline pipeline;
     private readonly bool interactivePresentation;
@@ -70,6 +73,9 @@ internal sealed unsafe partial class VulkanRenderer
         var alpha = (CompositeAlphaFlagsKHR)(1u << BitOperations.TrailingZeroCount((uint)alphaModes));
         PresentMode = measure || (interactivePresentation && !vsync)
             ? SelectUncappedPresentMode() : PresentModeKHR.FifoKhr;
+        if (enableColorProbe && ((capabilities.SupportedUsageFlags & ImageUsageFlags.TransferSrcBit) == 0 ||
+            format.Format is not (Format.B8G8R8A8Srgb or Format.R8G8B8A8Srgb)))
+            throw new NotSupportedException("Material readback requires a transferable sRGB swapchain.");
         var info = new SwapchainCreateInfoKHR
         {
             SType = StructureType.SwapchainCreateInfoKhr,
@@ -79,7 +85,7 @@ internal sealed unsafe partial class VulkanRenderer
             ImageColorSpace = format.ColorSpace,
             ImageExtent = extent,
             ImageArrayLayers = 1,
-            ImageUsage = ImageUsageFlags.ColorAttachmentBit,
+            ImageUsage = ImageUsageFlags.ColorAttachmentBit | (enableColorProbe ? ImageUsageFlags.TransferSrcBit : 0),
             ImageSharingMode = SharingMode.Exclusive,
             PreTransform = capabilities.CurrentTransform,
             CompositeAlpha = alpha,
@@ -103,6 +109,7 @@ internal sealed unsafe partial class VulkanRenderer
             renderFinished[i] = CreateSemaphore();
         }
 
+        if (enableColorProbe) colorProbe = CreateMappedBuffer((ulong)extent.Width * extent.Height * 4, BufferUsageFlags.TransferDstBit);
         CreateDepthImage();
         CreatePipeline(format.Format);
         swapchainColorFormat = format.Format;
@@ -385,6 +392,8 @@ internal sealed unsafe partial class VulkanRenderer
         };
         vk.CmdBeginRendering(commandBuffer, &rendering);
         vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, pipeline);
+        var table = materialSet;
+        vk.CmdBindDescriptorSets(commandBuffer, PipelineBindPoint.Graphics, layout, 0, 1, &table, 0, null);
         var viewport = new Viewport(0, 0, extent.Width, extent.Height, 0, 1);
         var scissor = new Rect2D(default, extent);
         vk.CmdSetViewport(commandBuffer, 0, 1, &viewport);
@@ -463,7 +472,18 @@ internal sealed unsafe partial class VulkanRenderer
             RecordDepthCopy();
             copyDepth = false;
         }
-        Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.PresentSrcKhr,
+        if (ProbeColor)
+        {
+            if (!enableColorProbe) throw new InvalidOperationException("Color probe was not enabled.");
+            ProbeColor = false;
+            Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.TransferSrcOptimal,
+                PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.TransferBit, AccessFlags.ColorAttachmentWriteBit, AccessFlags.TransferReadBit);
+            CopyImageToProbe(images[imageIndex], ImageAspectFlags.ColorBit, colorProbe);
+            Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.TransferSrcOptimal, ImageLayout.PresentSrcKhr,
+                PipelineStageFlags.TransferBit, PipelineStageFlags.BottomOfPipeBit, AccessFlags.TransferReadBit, 0);
+        }
+        else
+            Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.PresentSrcKhr,
             PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.BottomOfPipeBit, AccessFlags.ColorAttachmentWriteBit, 0);
         if (timed && timestampQueries.Handle != 0)
             vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.BottomOfPipeBit, timestampQueries, 1);
@@ -502,12 +522,28 @@ internal sealed unsafe partial class VulkanRenderer
         Transition(depthImage, ImageAspectFlags.DepthBit, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.TransferSrcOptimal,
             PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit, PipelineStageFlags.TransferBit,
             AccessFlags.DepthStencilAttachmentWriteBit, AccessFlags.TransferReadBit);
+        CopyImageToProbe(depthImage, ImageAspectFlags.DepthBit, depthProbe);
+    }
+
+    internal byte[] ReadFrameColor()
+    {
+        if (colorProbe.Address == 0) throw new InvalidOperationException("No color probe.");
+        var fence = frameFence;
+        Check(vk.WaitForFences(device, 1, &fence, true, ulong.MaxValue), "Wait for color readback");
+        var rgba = new ReadOnlySpan<byte>((void*)colorProbe.Address, checked((int)colorProbe.Bytes)).ToArray();
+        if (swapchainColorFormat == Format.B8G8R8A8Srgb)
+            for (int i = 0; i < rgba.Length; i += 4) (rgba[i], rgba[i + 2]) = (rgba[i + 2], rgba[i]);
+        return rgba;
+    }
+
+    private void CopyImageToProbe(Image image, ImageAspectFlags aspect, MappedBuffer probe)
+    {
         var region = new BufferImageCopy
         {
-            ImageSubresource = new(ImageAspectFlags.DepthBit, 0, 0, 1),
+            ImageSubresource = new(aspect, 0, 0, 1),
             ImageExtent = new(extent.Width, extent.Height, 1)
         };
-        vk.CmdCopyImageToBuffer(commandBuffer, depthImage, ImageLayout.TransferSrcOptimal, depthProbe.Buffer, 1, &region);
+        vk.CmdCopyImageToBuffer(commandBuffer, image, ImageLayout.TransferSrcOptimal, probe.Buffer, 1, &region);
         var barrier = new MemoryBarrier
         {
             SType = StructureType.MemoryBarrier, SrcAccessMask = AccessFlags.TransferWriteBit, DstAccessMask = AccessFlags.HostReadBit
@@ -541,6 +577,8 @@ internal sealed unsafe partial class VulkanRenderer
             vk.DestroyPipelineLayout(device, layout, null);
         if (depthView.Handle != 0)
             vk.DestroyImageView(device, depthView, null);
+        DestroyMappedBuffer(colorProbe);
+        colorProbe = default;
         DestroyMappedBuffer(depthProbe);
         depthProbe = default;
         if (depthImage.Handle != 0)

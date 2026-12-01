@@ -12,7 +12,7 @@ using Voxelith.World;
 
 namespace Voxelith.Benchmarks;
 
-internal readonly record struct RouteEdit(Cell Cell, Material Material, int ExpectedMeshes);
+internal readonly record struct RouteEdit(Cell Cell, MaterialHandle Material, int ExpectedMeshes);
 internal readonly record struct RouteFrame(string Phase, Vector3 Eye, Vector3 Target, RouteEdit? Edit = null);
 
 internal readonly record struct GcCounts(int Gen0, int Gen1, int Gen2, double PauseMs)

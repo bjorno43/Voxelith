@@ -11,7 +11,7 @@ internal sealed class LodSource : IDisposable
     private readonly Terrain terrain;
     private readonly ColumnKey[] keys = ArrayPool<ColumnKey>.Shared.Rent(CacheSize);
     private readonly GeneratedColumn[] columns = ArrayPool<GeneratedColumn>.Shared.Rent(CacheSize);
-    private readonly Dictionary<(int X, int Z), Dictionary<int, Material>>? changes;
+    private readonly Dictionary<(int X, int Z), Dictionary<int, MaterialHandle>>? changes;
     private readonly bool[]? editedCells;
 
     public LodSource(Terrain terrain, LodTile tile, ChunkEdits[] chunks)
@@ -96,8 +96,8 @@ internal sealed class LodSource : IDisposable
         chunkOrigin.Z + offset / Terrain.ChunkSize % Terrain.ChunkSize);
 }
 
-internal readonly record struct SourceColumn(GeneratedColumn Generated, ulong Solid, Dictionary<int, Material>? Edits)
+internal readonly record struct SourceColumn(GeneratedColumn Generated, ulong Solid, Dictionary<int, MaterialHandle>? Edits)
 {
-    public Material MaterialAt(int y) =>
+    public MaterialHandle MaterialAt(int y) =>
         Edits != null && Edits.TryGetValue(y, out var material) ? material : Generated.At(y);
 }

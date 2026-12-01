@@ -56,7 +56,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private bool GpuCulling => TerrainMode is TerrainRenderMode.Gpu or TerrainRenderMode.Verify;
 
     public VulkanRenderer(IWindow window, MaterialRegistry materials, int terrainHeight, Vertex[] screenReticle, bool measure = false, TerrainRenderMode terrainMode = TerrainRenderMode.Legacy,
-        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false)
+        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false)
     {
         this.window = window;
         this.materials = materials;
@@ -64,6 +64,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         this.measure = measure;
         this.interactivePresentation = interactivePresentation;
         this.enableDepthProbe = enableDepthProbe;
+        this.enableColorProbe = enableColorProbe;
         deviceLocalAllocations = enableProfiler ? [] : null;
         prewarmOverlay = enableProfiler;
         TerrainMode = terrainMode;
@@ -71,6 +72,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         {
             CreateDevice();
             CreateCommands();
+            CreateMaterialTable();
             if (SharedTerrain)
                 CreateTerrainBuffers();
             if (GpuCulling)
@@ -166,9 +168,14 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             SType = StructureType.PhysicalDeviceDynamicRenderingFeatures,
             DynamicRendering = true
         };
+        HasMemoryBudget = SupportsExtension(physicalDevice, "VK_EXT_memory_budget");
+        byte** enabledExtensions = stackalloc byte*[2];
+        byte* budgetExtension = HasMemoryBudget ? (byte*)SilkMarshal.StringToPtr("VK_EXT_memory_budget") : null;
         byte* swapchainExtension = (byte*)SilkMarshal.StringToPtr(KhrSwapchain.ExtensionName);
         try
         {
+            enabledExtensions[0] = swapchainExtension;
+            enabledExtensions[1] = budgetExtension;
             var info = new DeviceCreateInfo
             {
                 SType = StructureType.DeviceCreateInfo,
@@ -176,14 +183,15 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
                 QueueCreateInfoCount = 1,
                 PQueueCreateInfos = &queueInfo,
                 PEnabledFeatures = &enabledFeatures,
-                EnabledExtensionCount = 1,
-                PpEnabledExtensionNames = &swapchainExtension
+                EnabledExtensionCount = HasMemoryBudget ? 2u : 1u,
+                PpEnabledExtensionNames = enabledExtensions
             };
             Check(vk.CreateDevice(physicalDevice, &info, null, out device), "Create logical device");
         }
         finally
         {
             SilkMarshal.Free((nint)swapchainExtension);
+            if (budgetExtension != null) SilkMarshal.Free((nint)budgetExtension);
         }
 
         vk.GetDeviceQueue(device, queueFamily, 0, out queue);
@@ -227,6 +235,11 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         if (!rendering.DynamicRendering)
             return false;
 
+        return SupportsExtension(candidate, KhrSwapchain.ExtensionName);
+    }
+
+    private bool SupportsExtension(PhysicalDevice candidate, string name)
+    {
         uint count = 0;
         Check(vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, null), "List device extensions");
         var extensions = new ExtensionProperties[count];
@@ -234,7 +247,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         {
             Check(vk.EnumerateDeviceExtensionProperties(candidate, (byte*)null, &count, ptr), "List device extensions");
             for (int i = 0; i < count; i++)
-                if (SilkMarshal.PtrToString((nint)ptr[i].ExtensionName) == KhrSwapchain.ExtensionName)
+                if (SilkMarshal.PtrToString((nint)ptr[i].ExtensionName) == name)
                     return true;
         }
         return false;
@@ -356,6 +369,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         {
             if (vertices.Length == 0)
                 continue;
+            if (coord.VolumeId != 0) Voxelith.Benchmarks.EditChain.Current?.Mark("upload-start", VolumeBrick.At(new(coord.Origin.X, coord.SectionY, coord.Origin.Z), coord.Level));
             var replacement = SharedTerrain ? UploadToArena(vertices, batchVerticesLeft, ref phases) : UploadMesh(vertices);
             batchVerticesLeft -= (ulong)vertices.Length;
             if (meshes.TryGetValue(coord, out var old))
@@ -364,6 +378,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
                 ReleaseTerrainMesh(old, ref phases);
             }
             meshes[coord] = replacement;
+            if (coord.VolumeId != 0) Voxelith.Benchmarks.EditChain.Current?.Mark("upload-end", VolumeBrick.At(new(coord.Origin.X, coord.SectionY, coord.Origin.Z), coord.Level));
             if (coord.VolumeId != 0)
                 OnVolumeMeshUploaded?.Invoke(coord.VolumeId);
             else if (coord.Level >= 0)
@@ -423,15 +438,28 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         Allocate(requirements, flags, out _);
 
     private DeviceMemory Allocate(MemoryRequirements requirements, MemoryPropertyFlags flags,
-        out MemoryPropertyFlags actualFlags)
+        out MemoryPropertyFlags actualFlags, bool checkBudget = false)
     {
-        vk.GetPhysicalDeviceMemoryProperties(physicalDevice, out var properties);
+        var budget = new PhysicalDeviceMemoryBudgetPropertiesEXT { SType = StructureType.PhysicalDeviceMemoryBudgetPropertiesExt };
+        bool query = checkBudget && HasMemoryBudget;
+        PhysicalDeviceMemoryProperties properties;
+        if (query)
+        {
+            var info = new PhysicalDeviceMemoryProperties2 { SType = StructureType.PhysicalDeviceMemoryProperties2, PNext = &budget };
+            vk.GetPhysicalDeviceMemoryProperties2(physicalDevice, &info);
+            properties = info.MemoryProperties;
+        }
+        else vk.GetPhysicalDeviceMemoryProperties(physicalDevice, out properties);
         for (int i = 0; i < properties.MemoryTypeCount; i++)
         {
             if ((requirements.MemoryTypeBits & (1u << i)) == 0 ||
-                (properties.MemoryTypes[i].PropertyFlags & flags) != flags)
+                (properties.MemoryTypes[i].PropertyFlags & flags) != flags ||
+                properties.MemoryHeaps[(int)properties.MemoryTypes[i].HeapIndex].Size < requirements.Size)
                 continue;
 
+            int heap = (int)properties.MemoryTypes[i].HeapIndex;
+            if (query && budget.HeapBudget[heap] - Math.Min(budget.HeapBudget[heap], budget.HeapUsage[heap]) < requirements.Size)
+                continue;
             actualFlags = properties.MemoryTypes[i].PropertyFlags;
             var allocation = new MemoryAllocateInfo
             {
@@ -448,7 +476,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             }
             return memory;
         }
-        throw new InvalidOperationException($"No Vulkan memory type supports {flags}.");
+        throw new InvalidOperationException($"No Vulkan heap for {flags} has room for {requirements.Size} bytes.");
     }
 
     private void FreeMemory(DeviceMemory memory)
@@ -490,6 +518,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
                 vk.DestroyPipelineLayout(device, overlayLayout, null);
             DestroySwapchain();
             DestroyCullingPipeline();
+            DestroyMaterialTable();
             DestroyMappedBuffer(candidates);
             DestroyMappedBuffer(vertexArena);
             DestroyMappedBuffer(migrationSource);

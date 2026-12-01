@@ -16,16 +16,16 @@ internal static class VolumeSeamGeometrySmoke
             var neighbor = VolumeBrick.At(adjacent, neighborLevel);
             int scale = 1 << Math.Max(0, neighborLevel - 2);
             var terrain = new Terrain(new SteppedCliff(brick, side, scale));
-            var grid = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material>());
-            var other = VolumeGrid.Generate(terrain, neighbor, new Dictionary<Cell, Material>());
+            var grid = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, MaterialHandle>());
+            var other = VolumeGrid.Generate(terrain, neighbor, new Dictionary<Cell, MaterialHandle>());
             VerifyInterface(grid, other, side);
         }
 
         var mountain = new Terrain(new VerticalTerrain(1337));
         var west = VolumeBrick.At(SectionCoord.FromCell(new(-33, 200, 40)), 1);
         var east = VolumeBrick.At(west.First.Offset(new(west.Span, 0, 0)), 1);
-        VerifyInterface(VolumeGrid.Generate(mountain, west, new Dictionary<Cell, Material>()),
-            VolumeGrid.Generate(mountain, east, new Dictionary<Cell, Material>()), 0, needsBothOwners: false);
+        VerifyInterface(VolumeGrid.Generate(mountain, west, new Dictionary<Cell, MaterialHandle>()),
+            VolumeGrid.Generate(mountain, east, new Dictionary<Cell, MaterialHandle>()), 0, needsBothOwners: false);
     }
 
     private static void VerifyInterface(VolumeGrid a, VolumeGrid b, int side, bool needsBothOwners = true)

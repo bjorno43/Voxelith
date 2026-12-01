@@ -154,14 +154,14 @@ internal sealed class SectionMeshWork
         finally { work.Return(); }
     }
 
-    internal static void AppendDetail(VolumeGrid grid, VolumeGrid[][] neighbors, List<Vertex> vertices)
+    internal static void AppendDetail(VolumeGrid grid, VolumeGrid[][] neighbors, VertexQuads sink)
     {
         var work = Rent();
         try
         {
             using (SectionWorkStudy.Measure(SectionWorkStudy.Phase.Unpack))
             {
-                // This boundary feeds the historical GPU vertex contract. Coarser neighbors expose byte face IDs.
+                // Halo values are only queried for occupancy. The emitted identity always comes from the center.
                 work.Begin(grid.Detail.FitsByte);
                 work.Center(grid.Detail);
                 var origin = grid.Brick.Origin;
@@ -176,17 +176,17 @@ internal sealed class SectionMeshWork
                     {
                         var p = VolumeSeams.Outside(side, 16, u, v);
                         var cell = origin + p;
-                        byte material = 0;
+                        uint material = 0;
                         if (covers)
-                            material = one!.Brick.Level == 0 ? one.Detail.Legacy(SectionCoord.Index(cell)) : one.MaterialAt(cell, 0);
+                            material = one!.Brick.Level == 0 ? one.Detail.Get(SectionCoord.Index(cell)) : one.MaterialAt(cell, 0);
                         else
                             foreach (var other in touching)
                                 if (other.Contains(cell)) { material = other.MaterialAt(cell, 0); break; }
-                        work.Store(At(p.X, p.Y, p.Z), material);
+                        work.Store(At(p.X, p.Y, p.Z), material == 0 ? 0u : 1u);
                     }
                 }
             }
-            work.Emit(new VertexQuads(vertices), 0, true);
+            work.Emit(sink, 0, true);
         }
         finally { work.Return(); }
     }

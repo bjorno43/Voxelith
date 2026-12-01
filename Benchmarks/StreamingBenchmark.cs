@@ -17,7 +17,7 @@ internal sealed class StreamingBenchmark(int seed)
     private int count;
     private bool measuring;
     private Cell editedCell;
-    private Material originalMaterial;
+    private MaterialHandle originalMaterial;
 
     private readonly record struct Sample(long Start, Vector3 Eye, string Action, int Residents,
         int Meshes, ulong MeshBytes, int Jobs, int Uploads, double StreamMs, double UploadMs,

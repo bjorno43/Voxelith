@@ -22,7 +22,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private float RouteSeconds => longStress ? 7 * ShortRouteSeconds : ShortRouteSeconds;
     private static readonly Vector3 Teleport = new(414, -117, -372);
 
-    private readonly Terrain terrain = new(new VerticalTerrain(seed, tall), retainUnloadedEdits: true);
+    private readonly Terrain terrain = new(new VerticalTerrain(seed, tall), retainUnloadedEdits: true, sessionMaterials: DemoMaterials.Registry);
     private readonly StreamingPump pump = new();
     private readonly PublicationTrace publicationTrace = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -124,6 +124,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             matchingFacePublished = false;
             matchingVolume = null;
             editStarted = Stopwatch.GetTimestamp();
+            EditChain.Begin(editStarted, EditCell);
             if (editsMs.Count == 0 &&
                 terrain.Cast(eye, Vector3.Normalize(EditFace - eye), 24, stopAtUnknown: true)?.Hit != EditCell)
                 throw new InvalidOperationException("The vertical edit fixture is outside the visible loaded window.");
@@ -210,6 +211,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             matchingVolume is VolumeMesh expected && volumeLod.ActiveMeshAt(EditSection) == expected &&
                 graphics.HasVolumeMesh(expected)))
         {
+            EditChain.End();
             editsMs.Add(Stopwatch.GetElapsedTime(editStarted).TotalMilliseconds);
             editStarted = 0;
             if (editsMs.Count == 4)
@@ -282,7 +284,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         double? WaitPercentile(double p) => waits.Length == 0 ? null : waits[(int)Math.Ceiling(p * waits.Length) - 1];
         var summary = new
         {
-            SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
+            EditChainEvents = EditChain.Completed, SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
             Route = longStress ? "volume-teleports-63s-v1" : stress ? "volume-teleports-v1" : "vertical-xyz-v1",
             VolumetricLod = volumetric,
             Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius, VolumeSettings = volumeSettings,

@@ -173,9 +173,7 @@ internal static class SectionPaletteSmoke
             restored.SetSection(coord.Origin, solid, affected);
             Check(restored.CopyMaterialEdits().Length == 0 && restored.GetSection(coord).State == SectionState.Uniform, "Undo.");
             var interactive = new Terrain(generator, sessionMaterials: registry);
-            try { interactive.GenerateSection(coord); }
-            catch (InvalidDataException) { return; }
-            throw new InvalidDataException("A wide generated section reached the interactive pipeline.");
+            Check(interactive.GenerateSection(coord).Get(0) == solid, "Interactive wide generated section was truncated.");
         }
         finally { dir.Delete(recursive: true); }
     }

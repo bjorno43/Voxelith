@@ -31,7 +31,7 @@ internal static class DenseChunkReference
             for (int y = 0; y < terrain.WorldHeight; y++)
             for (int z = 0; z < Terrain.ChunkSize; z++)
             for (int x = 0; x < Terrain.ChunkSize; x++)
-                dense[Terrain.Offset(x, y, z)] = terrain.Get(origin + new Cell(x, terrain.Bounds.MinY + y, z));
+                dense[Terrain.Offset(x, y, z)] = checked((byte)terrain.Get(origin + new Cell(x, terrain.Bounds.MinY + y, z)));
             return dense;
         }
 
@@ -45,7 +45,7 @@ internal readonly record struct ChunkNeighborhood(
 {
     public int Layers => Height;
     public bool IsSolid(int x, int y, int z) => Get(x, y, z) != VoxelMaterial.Air;
-    public Material MaterialOnFace(int x, int y, int z, int direction) => Get(x, y, z);
+    public MaterialHandle MaterialOnFace(int x, int y, int z, int direction) => Get(x, y, z);
     public Material Get(int x, int y, int z)
     {
         if ((uint)y >= Height)

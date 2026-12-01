@@ -1,6 +1,6 @@
 # M1 — materiaalidentiteit en saveformaat v3
 
-M1 maakt een materiaal herkenbaar over sessies en modsets heen. De historische materialen behouden hun numerieke rang. Een bewerkte voxel in v3 verwijst naar een blijvende sleutel via een woordenlijst. De broncode scheidt dit van de byteopslag van de huidige secties, LOD en renderer. [Register](../World/MaterialRegistry.cs) · [V3-contract](../World/MaterialWorldSave.cs) · [Oorspronkelijk ontwerp en proef](materiaalregister-en-opslag.md)
+M1 maakt een materiaal herkenbaar over sessies en modsets heen. De historische materialen behouden hun numerieke rang. Een bewerkte voxel in v3 verwijst naar een blijvende sleutel via een woordenlijst. De broncode scheidt dit van de byteopslag uit de M1-referentie. [Register](../World/MaterialRegistry.cs) · [V3-contract](../World/MaterialWorldSave.cs) · [Oorspronkelijk ontwerp en proef](materiaalregister-en-opslag.md)
 
 ## Identiteit
 
@@ -14,7 +14,7 @@ Registreer definities met canonieke sleutels zoals `voxelith:stone` en `quarry:r
 
 Een wereld krijgt een onveranderlijk register uit de geïnstalleerde definities en de gevraagde sleutels. Vanaf 9 bepaalt ordinale sleutelsortering de 32-bit handles en de globale tie-breakrang. Ieder ontbrekend materiaal behoudt een afzonderlijke handle en de oorspronkelijke sleutel. Het register biedt daarvoor dezelfde magenta weergavedefinitie en vermeldt de ontbrekende entries via `MissingMaterials`. Een gewijzigde modset kan handles hernummeren. Lees de woordenlijst bij elke opening opnieuw door het wereldregister.
 
-M1 accepteert bij interactief spelen uitsluitend edits voor lucht en geïnstalleerde historische materialen. Dit geldt ook voor een mod die toevallig handle 9 of 255 krijgt. Een v3-save met een gebruikte brede of ontbrekende definitie kan via de opslag-API volledig worden gelezen en herschreven. Interactief openen stopt vóór restore met de betreffende sleutel. Ongebruikte woordenlijstentries mogen blijven staan bij normaal openen en autosaven. De streamer bepaalt afzonderlijk of een sectie resident, leeg, homogeen of gemengd is.
+Sinds M3 kan een v3-wereld met brede edits ook interactief worden geopend en bewerkt. Ontbrekende sleutels hebben elk een eigen identiteit en delen een magenta GPU-slot. Een expliciete catalogus bij het maken van een nieuwe wereld kiest v3. Een bestaande v1/v2-save behoudt haar schema en accepteert uitsluitend historische, geladen materialen. De expliciete conversie hieronder maakt een aparte v3-kopie. [Interactieve bediening](../README.md) · [M3-verificatie](benchmarks/2026-12-01-wide-materials/README.md)
 
 ## Bestandscontract
 

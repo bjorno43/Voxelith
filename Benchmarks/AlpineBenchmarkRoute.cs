@@ -13,7 +13,7 @@ internal sealed class AlpineBenchmarkRoute
     private static readonly Vector3 Ridge = new(142, 61, -132);
     private readonly List<double> editLatencyMs = [];
     private Cell target;
-    private Material original, expected;
+    private MaterialHandle original, expected;
     private int face;
     private bool meshReady;
     private long editStarted;
@@ -50,7 +50,7 @@ internal sealed class AlpineBenchmarkRoute
         if (editStarted == 0 || coord != ChunkCoord.FromCell(target))
             return;
         var center = (target.Position - coord.Origin.Position) + new Vector3(.5f) + Mesher.FaceNormal(face).Position * .5f;
-        uint surface = (uint)(expected << 3 | face);
+        uint surface = Vertex.Pack(expected, face);
         for (int i = 0; i < vertices.Length; i += 6)
         {
             if (vertices[i].Surface != surface)

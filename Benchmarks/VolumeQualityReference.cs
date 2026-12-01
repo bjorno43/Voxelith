@@ -40,7 +40,7 @@ internal static class VolumeQualityReference
                 grids.Add(brick, grid = VolumeGrid.Generate(terrain, brick, terrain.SnapshotVolumeEdits(brick)));
             return grid;
         }
-        Material Historical(Cell p) => Grid(VolumeBrick.At(SectionCoord.FromCell(p), 6)).MaterialAt(p, 2);
+        Material Historical(Cell p) => checked((byte)Grid(VolumeBrick.At(SectionCoord.FromCell(p), 6)).MaterialAt(p, 2));
         var historical = Profile(truth, Historical, bottom, top, vertical);
         if (world == "alpine" && (historical.Both != 3280 || historical.Missed != 816))
             throw new InvalidOperationException("Alpine LOD6 no longer reproduces the original fixture.");
@@ -69,7 +69,7 @@ internal static class VolumeQualityReference
                         var brick = cut.At(SectionCoord.FromCell(p)) ?? throw new InvalidOperationException("Fixture outside coverage.");
                         last = Grid(brick);
                     }
-                    return last.MaterialAt(p, 2);
+                    return checked((byte)last.MaterialAt(p, 2));
                 }
                 var mask = Mask(camera, bottom, top, p => Selected(p) != VoxelMaterial.Air);
                 results.Add(new { Method = method, View = camera.Name, Leaves = cut.Leaves.Count, planner.QualitySplitCount,

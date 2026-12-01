@@ -121,10 +121,16 @@ internal static class MaterialContractStudy
             byte[] touched = new byte[256];
             long Legacy()
             {
-                var votes = new LodMesher.MaterialVotes(oldCounts, touched);
-                foreach (byte value in narrow) votes.Add(value);
-                byte winner = votes.Winner();
-                votes.Reset();
+                int used = 0;
+                foreach (byte id in narrow)
+                    if (oldCounts[id]++ == 0) touched[used++] = id;
+                int best = 0;
+                byte winner = 0;
+                foreach (byte id in touched.AsSpan(0, used))
+                {
+                    if (oldCounts[id] > best || (oldCounts[id] == best && id < winner)) (best, winner) = (oldCounts[id], id);
+                    oldCounts[id] = 0;
+                }
                 return winner;
             }
             if (Legacy() * 65537 != reference) throw new InvalidDataException("Legacy tie changed.");

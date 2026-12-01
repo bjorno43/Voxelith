@@ -30,6 +30,7 @@ internal readonly record struct SectionNeighborhood(SectionData Center, SectionD
 {
     private const int Size = Terrain.ChunkSize;
     public int Layers => Size;
+    public MaterialRegistry? Materials { get; init; }
     public bool HideUnknownFaces { get; init; }
     internal SectionData Neighbor(int side) => side switch
     {
@@ -45,8 +46,8 @@ internal readonly record struct SectionNeighborhood(SectionData Center, SectionD
             data.Get(Terrain.Offset(x, SectionCoord.Local(y), z)) != VoxelMaterial.Air;
     }
 
-    public Material MaterialOnFace(int x, int y, int z, int direction) =>
-        SectionAt(x, y, z).Legacy(Terrain.Offset(x, SectionCoord.Local(y), z));
+    public MaterialHandle MaterialOnFace(int x, int y, int z, int direction) =>
+        SectionAt(x, y, z).Get(Terrain.Offset(x, SectionCoord.Local(y), z));
 
     private SectionData SectionAt(int x, int y, int z) => x < 0 ? West : x >= Size ? East : y < 0 ? Below :
         y >= Size ? Above : z < 0 ? North : z >= Size ? South : Center;

@@ -17,14 +17,31 @@ internal static class MaterialSaveSmoke
         var directory = Directory.CreateDirectory(Path.Combine("obj", $"material-save-smoke-{Guid.NewGuid():N}"));
         try
         {
+            Catalog(directory.FullName);
             var registered = Registry();
             WideRoundTrip(directory.FullName, registered);
+            InteractiveStreams(directory.FullName, registered);
             Conversion(directory.FullName);
             InvalidFiles(directory.FullName);
             Console.WriteLine("M1 passed: immutable 32-bit ranks up to 70008, missing/reinstalled keys, v1/v2 migration, v3 disk roundtrips, interactive/autosave guards and invalid files.");
             return 0;
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private static void Catalog(string directory)
+    {
+        string path = Path.Combine(directory, "materials.json");
+        const string definition = """{"key":"demo:koper","name":"Koper","top":[1,0,0],"side":[0,1,0],"bottom":[0,0,1]}""";
+        File.WriteAllText(path, $"[{definition}]");
+        var catalog = DemoMaterials.LoadCatalog(path);
+        var entry = catalog[catalog.HandleOf("demo:koper")];
+        Check(entry.Definition.Top == System.Numerics.Vector3.UnitX && entry.Definition.Side == System.Numerics.Vector3.UnitY &&
+            entry.Definition.Bottom == System.Numerics.Vector3.UnitZ && !entry.Definition.LandscapeTint, "Interactive catalog face definitions.");
+        File.WriteAllText(path, $"[{definition},{definition}]");
+        Reject<ArgumentException>(() => DemoMaterials.LoadCatalog(path));
+        File.WriteAllText(path, $"[{definition.Replace("[1,0,0]", "[2,0,0]")}]");
+        Reject<InvalidDataException>(() => DemoMaterials.LoadCatalog(path));
     }
 
     private static MaterialRegistry Registry()
@@ -83,9 +100,13 @@ internal static class MaterialSaveSmoke
             reinstalled.HandleOf(high) > ushort.MaxValue && reinstalled.HandleOf(high) != absent.HandleOf(high) &&
             recovered.ResolveEdits(reinstalled).ToHashSet().SetEquals(edits), "Reinstall changed wide edits.");
         byte[] before = File.ReadAllBytes(path);
-        Reject<InvalidDataException>(() => { using var session = DemoWorlds.Open(path, 0); });
-        Reject<InvalidDataException>(() => { using var session = WorldSession.Open(path, Flat, null, DemoWorlds.Generators, installed); });
-        Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(path)), "Opening an unsupported world changed it.");
+        foreach (var registry in new[] { Builtins, installed })
+        {
+            using var session = WorldSession.Open(path, Flat, null, DemoWorlds.Generators, registry);
+            session.Terrain.LoadSection(section, session.Terrain.GenerateSection(section));
+            Check(session.Terrain.GetSection(section).Get(4095) == session.Materials.HandleOf(high), "Interactive restore lost identity.");
+        }
+        Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(path)), "Opening the world changed the save.");
         var many = Enumerable.Range(0, 70_000).Select(Mod).ToArray();
         Save(second, MaterialWorldSave.Capture(Vertical, SignedBounds, installed,
             [new(section, 17, installed.HandleOf(high))], many));
@@ -105,6 +126,49 @@ internal static class MaterialSaveSmoke
         Save(second, MaterialWorldSave.Capture(unordered.World, SignedBounds, worldRegistry,
             unordered.ResolveEdits(worldRegistry), unordered.MaterialKeys));
         Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(second)), "Canonical output depends on input order.");
+    }
+
+    private static void InteractiveStreams(string directory, MaterialRegistry installed)
+    {
+        string path = Path.Combine(directory, "interactive-flat.json");
+        var first = new Cell(-16, 44, -15);
+        var second = first + new Cell(1, 0, 0);
+        var coord = SectionCoord.FromCell(first);
+        string high = Mod(69_999), other = Mod(65_535);
+        using (var session = WorldSession.Open(path, Flat, "flat", DemoWorlds.Generators, installed, createV3: true))
+        {
+            var world = session.Terrain;
+            world.Load(coord.Column, world.GenerateChunk(coord.Column));
+            using var columns = new TerrainStreamer(world, (_, _) => { });
+            using var sections = new SectionStreamer(world, null);
+            uint a = session.Materials.HandleOf(high), b = session.Materials.HandleOf(other);
+            Check(a > 65535 && columns.Edit(first, a) && sections.Edit(second, b), "Interactive wide placement.");
+            Check(columns.Edit(first, 0) && columns.Edit(first, a), "Interactive wide removal/replacement.");
+            world.Unload(coord.Column);
+            world.Load(coord.Column, world.GenerateChunk(coord.Column));
+            var vertices = world.BuildMesh(coord.Column);
+            Check(world.Get(first) == a && world.Get(second) == b && new[] {a,b}.All(id =>
+                vertices.Any(v => (v.Surface >> 3 & Vertex.SlotMask) == session.Materials[id].GpuSlot)), "Reloaded column mesh.");
+            Check(session.Flush(), "Interactive v3 flush.");
+        }
+        foreach (var registry in new[] { Builtins, installed })
+        {
+            using var session = WorldSession.Open(path, Flat, "flat", DemoWorlds.Generators, registry);
+            var world = session.Terrain;
+            world.LoadSection(coord, world.GenerateSection(coord));
+            uint a = world.Get(first), b = world.Get(second);
+            Check(a != b && session.Materials[a].Key == high && session.Materials[b].Key == other, "Lost persistent key.");
+            bool absent = registry == Builtins;
+            Check((session.Materials[a].GpuSlot == session.Materials[b].GpuSlot) == absent, "Fallback alias.");
+            var brick = VolumeBrick.At(coord, 0);
+            var grid = VolumeGrid.Generate(world, brick, world.SnapshotVolumeEdits(brick));
+            var mesh = VolumeSeams.Build(grid, Enumerable.Range(0, 6).Select(_ => Array.Empty<VolumeGrid>()).ToArray(), session.Materials);
+            Check(new[] {a,b}.All(id => mesh.Any(v => (v.Surface >> 3 & Vertex.SlotMask) == session.Materials[id].GpuSlot)),
+                "Restored volumetric mesh slot.");
+            if (!absent) continue;
+            using var stream = new SectionStreamer(world, null);
+            Check(stream.Edit(second, a) && stream.Edit(second, b) && session.Flush(), "Resave distinct missing keys.");
+        }
     }
 
     private static void Conversion(string directory)
@@ -176,12 +240,15 @@ internal static class MaterialSaveSmoke
             Check(!terrain.TryGet(cell, out _), "Unloaded section reported resident.");
             terrain.LoadSection(coord, terrain.GenerateSection(coord));
             long revision = terrain.EditRevision;
-            byte current = terrain.Get(cell);
+            uint current = terrain.Get(cell);
             var affected = new SectionCoord[4];
-            foreach (uint bad in new uint[] { 9, 255, 256, 65537, uint.MaxValue })
+            foreach (uint bad in new uint[] { 255, 256, 65537, uint.MaxValue })
                 Reject<InvalidDataException>(() => terrain.SetSection(cell, bad, affected));
-            Reject<InvalidDataException>(() => terrain.SetSection(cell, session.Materials.HandleOf("quarry:ore"), affected));
+            if (file == source)
+                Reject<InvalidDataException>(() => terrain.SetSection(cell, session.Materials.HandleOf("quarry:ore"), affected));
             Check(terrain.EditRevision == revision && terrain.Get(cell) == current, "Rejected edit mutated terrain.");
+            if (file == output)
+                Check(terrain.SetSection(cell, session.Materials.HandleOf("quarry:ore"), affected) > 0 && session.Flush(), "Wide autosave failed.");
             Check(terrain.SetSection(cell, DemoMaterials.Marker, affected) > 0 && session.Flush(), "Interactive save failed.");
         }
         var resaved = ReadV3(output);

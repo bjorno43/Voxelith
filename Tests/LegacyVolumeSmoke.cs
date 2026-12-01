@@ -222,7 +222,7 @@ internal static class LegacyVolumeSmoke
         int legacyCovered = 0, volumeCovered = 0, maxDelta = 0;
         int sourceCovered = 0, volumeMissed = 0, volumeExtra = 0;
         var heightErrors = new List<int>();
-        var materials = new SortedSet<Material>();
+        var materials = new SortedSet<uint>();
         for (int z = 8; z < tile.ChunkSpan * Terrain.ChunkSize; z += 16)
         for (int x = 8; x < tile.ChunkSpan * Terrain.ChunkSize; x += 16)
         {
@@ -235,7 +235,7 @@ internal static class LegacyVolumeSmoke
                 }
             if (legacyY != 0) legacyCovered++;
             int volumeY = grid.TopY;
-            Material surface = VoxelMaterial.Air;
+            uint surface = VoxelMaterial.Air;
             while (volumeY > grid.BottomY)
             {
                 surface = grid.MaterialAt(tile.Origin + new Cell(x, volumeY - 1, z), 2);
@@ -351,7 +351,7 @@ internal static class LegacyVolumeSmoke
             var mesh = VolumeSeams.Build(grid, [[], [], [], [], [], []]);
             foreach (var vertex in mesh)
             {
-                uint material = vertex.Surface >> 3 & 255;
+                uint material = vertex.Surface >> 3 & Vertex.SlotMask;
                 leaves |= material == DemoMaterials.Leaves;
                 snow |= material == DemoMaterials.Snow;
                 roof |= Mesher.FaceNormal((int)(vertex.Surface & 7)).Y < 0 && vertex.Position.Y > 0 &&
@@ -362,7 +362,7 @@ internal static class LegacyVolumeSmoke
     }
 
     private static VolumeGrid Build(Terrain terrain, VolumeBrick brick) =>
-        VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material>());
+        VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, MaterialHandle>());
 
     private sealed class BandFixture : ISectionGenerator
     {

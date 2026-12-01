@@ -17,9 +17,11 @@ internal sealed unsafe partial class VulkanRenderer
     private void CreatePipeline(Format colorFormat)
     {
         var push = new PushConstantRange(DrawStages, 0, (uint)(sizeof(Matrix4x4) + sizeof(Cell)));
+        var materialsLayout = materialSetLayout;
         var layoutInfo = new PipelineLayoutCreateInfo
         {
             SType = StructureType.PipelineLayoutCreateInfo,
+            SetLayoutCount = 1, PSetLayouts = &materialsLayout,
             PushConstantRangeCount = 1,
             PPushConstantRanges = &push
         };
@@ -28,24 +30,7 @@ internal sealed unsafe partial class VulkanRenderer
         pipeline = CreateGraphicsPipeline(colorFormat, vertexCode ??= CompileShader(
             SharedTerrain ? "terrain-batched.vert.glsl" : "terrain.vert.glsl", ShaderKind.VertexShader),
             fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
-                FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n") + BuildShaderPalette()), overlay: false);
-    }
-
-    private string BuildShaderPalette()
-    {
-        var source = new StringBuilder("vec4 materialColor(uint material, uint direction) {\nswitch (material) {\n");
-        foreach (var (id, _, definition, _) in materials.InteractiveEntries)
-        {
-            source.Append(CultureInfo.InvariantCulture, $"case {id}u: return vec4(");
-            if (definition.Top == definition.Side && definition.Bottom == definition.Side)
-                source.Append(Color(definition.Side));
-            else
-                source.Append($"direction == 2u ? {Color(definition.Top)} : direction == 3u ? {Color(definition.Bottom)} : {Color(definition.Side)}");
-            source.AppendLine(definition.LandscapeTint ? ", 1.0);" : ", 0.0);");
-        }
-        return source.AppendLine("default: return vec4(1.0, 0.0, 1.0, 0.0);\n}\n}").ToString();
-
-        static string Color(Vector3 color) => FormattableString.Invariant($"vec3({color.X:0.0######}, {color.Y:0.0######}, {color.Z:0.0######})");
+                FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n")), overlay: false);
     }
 
     private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[] fragmentSpirv, bool overlay)

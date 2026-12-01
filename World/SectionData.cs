@@ -38,7 +38,6 @@ internal readonly struct SectionData
     private static bool Dense(int count, int bits) => count * sizeof(uint) + Volume * bits / 8 >= Volume * sizeof(uint);
 
     public MaterialHandle Get(int index) => values == null ? uniform : values[words == null ? index : Slot(index)];
-    internal Material Legacy(int index) => checked((Material)Get(index));
 
     internal void ValidateInteractive(MaterialRegistry materials)
     {
@@ -82,6 +81,11 @@ internal readonly struct SectionData
     public static SectionData Pack(ReadOnlySpan<byte> cells)
     {
         using var sample = SectionWorkStudy.Measure(SectionWorkStudy.Phase.Pack);
+        return PackBytes(cells);
+    }
+
+    private static SectionData PackBytes(ReadOnlySpan<byte> cells)
+    {
         if (cells.Length != Volume) throw new ArgumentException("Expected 4096 cells.");
         if (!cells.ContainsAnyExcept(cells[0])) return Filled(cells[0]);
         Span<ushort> ids = stackalloc ushort[256];
@@ -102,6 +106,20 @@ internal readonly struct SectionData
     public static SectionData Pack(ReadOnlySpan<uint> cells)
     {
         using var sample = SectionWorkStudy.Measure(SectionWorkStudy.Phase.Pack);
+        return PackHandles(cells);
+    }
+
+    internal static SectionData PackCoarsePage(ReadOnlySpan<uint> cells)
+    {
+        if (!cells.ContainsAnyExcept(cells[0])) return Filled(cells[0]);
+        if (cells.ContainsAnyInRange(256u, uint.MaxValue)) return PackHandles(cells);
+        Span<byte> narrow = stackalloc byte[Volume];
+        for (int i = 0; i < narrow.Length; i++) narrow[i] = (byte)cells[i];
+        return PackBytes(narrow);
+    }
+
+    private static SectionData PackHandles(ReadOnlySpan<uint> cells)
+    {
         if (cells.Length != Volume) throw new ArgumentException("Expected 4096 cells.");
         if (!cells.ContainsAnyExcept(cells[0])) return Filled(cells[0]);
         var ids = new Dictionary<uint, int>();
@@ -121,7 +139,7 @@ internal readonly struct SectionData
         return new(0, palette, stream, ids.Count, bits, wide);
     }
 
-    public SectionData WithEdit(int index, MaterialHandle handle)
+    public SectionData WithEdit(int index, MaterialHandle handle, EditChain? trace = null)
     {
         if ((uint)index >= Volume) throw new ArgumentOutOfRangeException(nameof(index));
         if (Diversity == 0) throw new InvalidOperationException("Cannot edit an unknown section.");
@@ -130,12 +148,14 @@ internal readonly struct SectionData
         bool nextWide = wide || handle > 255;
         if (Diversity == 1)
         {
+            trace?.Mark("from-uniform");
             var stream = new ulong[Volume / 64];
             Put(stream, index, 1, 1);
             return new(0, [uniform, handle], stream, 2, 1, nextWide);
         }
         if (words == null)
         {
+            trace?.Mark("dense-copy");
             var copy = (uint[])values!.Clone();
             bool distinct = !copy.AsSpan().Contains(handle);
             copy[index] = handle;
@@ -146,6 +166,7 @@ internal readonly struct SectionData
         bool survives = false;
         for (int i = 0; i < Volume; i++)
             if (i != index && Slot(i) == previous) { survives = true; break; }
+        trace?.Mark("palette-scan-done");
         if (!survives && next < 0)
         {
             var palette = (uint[])values!.Clone();
@@ -161,9 +182,11 @@ internal readonly struct SectionData
             return new(0, palette, stream, palette.Length, Bits, nextWide);
         }
         if (!survives && Diversity == 2) return Filled(handle);
+        trace?.Mark("repack-decode");
         var rebuilt = new uint[Volume];
         for (int i = 0; i < Volume; i++) rebuilt[i] = Get(i);
         rebuilt[index] = handle;
+        trace?.Mark("repack-encode");
         return Pack(rebuilt);
     }
 }

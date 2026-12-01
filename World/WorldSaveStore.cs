@@ -4,12 +4,12 @@ using System.Text.Json.Serialization;
 namespace Voxelith.World;
 
 [method: JsonConstructor]
-internal readonly record struct VoxelEdit(int Offset, Material Material)
+internal readonly record struct VoxelEdit(int Offset, MaterialHandle Material)
 {
     [JsonIgnore]
     public (int SectionY, int Index) SectionAddress => (Offset / SectionData.Volume, Offset % SectionData.Volume);
 
-    public static VoxelEdit FromSectionAddress(int sectionY, int index, Material material) =>
+    public static VoxelEdit FromSectionAddress(int sectionY, int index, MaterialHandle material) =>
         new(sectionY * SectionData.Volume + index, material);
 }
 [method: JsonConstructor]
@@ -178,6 +178,8 @@ internal sealed class WorldSaveStore : IDisposable
             var offsets = new HashSet<int>();
             foreach (var voxel in chunk.Voxels)
             {
+                if (voxel.Material > byte.MaxValue)
+                    throw new InvalidDataException($"V1 material {voxel.Material} exceeds the legacy byte range.");
                 if ((uint)voxel.Offset >= chunkVoxels || !offsets.Add(voxel.Offset))
                     throw new InvalidDataException($"Invalid or duplicate voxel offset {voxel.Offset} in chunk {chunk.Coord}.");
             }

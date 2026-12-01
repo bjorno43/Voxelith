@@ -73,6 +73,8 @@ internal sealed partial class VolumeLodStreamer
 
     private static PlanResult Solve(PlanInput input, PlannerState state)
     {
+        var editTrace = Voxelith.Benchmarks.EditChain.Current;
+        editTrace?.Mark("solve-start");
         long start = Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
         var gc = GC.GetTotalPauseDuration();
         VolumeCut? previous = state.Topology?.Cut;
@@ -216,6 +218,7 @@ internal sealed partial class VolumeLodStreamer
             }
         }
         long end = Stopwatch.GetTimestamp();
+        editTrace?.Mark("solve-end");
         return new(input, metadata <= PlanMetadataLimit ? target : null, metadata,
             GC.GetAllocatedBytesForCurrentThread() - bytes, Stopwatch.GetElapsedTime(start, end).TotalMilliseconds,
             (GC.GetTotalPauseDuration() - gc).TotalMilliseconds, end, topology?.RootsReused ?? 0,
@@ -623,6 +626,7 @@ internal sealed partial class VolumeLodStreamer
         activeCut = cut;
         activeMeshBytes = nextBytes;
         DrawList = DrawList with { Volumes = draw };
+        Voxelith.Benchmarks.EditChain.Current?.Mark("published");
         topologyEpoch++;
         activeMetadata = 512L * next.Count;
         PeakPlanningMetadata = Math.Max(PeakPlanningMetadata, activeMetadata + stageMetadata + 512L * previous.Count);

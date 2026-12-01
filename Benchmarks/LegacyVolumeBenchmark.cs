@@ -17,7 +17,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private const int HorizontalDistance = 2048;
     private static readonly VolumeLodSettings Coverage = new(HorizontalDistance, 512, VolumeLodStreamer.JobLimit);
     private static readonly Vector3 FlightHeading = Vector3.Normalize(new(.18f, -.11f, -1));
-    private readonly Terrain terrain = new(DemoWorlds.Generators.Create(new(seed, generator, 1)), retainUnloadedEdits: true);
+    private readonly Terrain terrain = new(DemoWorlds.Generators.CreateSections(new(seed, generator, 1)), retainUnloadedEdits: true, sessionMaterials: DemoMaterials.Registry);
     private readonly StreamingPump pump = new();
     private readonly PublicationTrace publicationTrace = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -153,6 +153,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
             replacement = editsMs.Count % 2 == 0 ? DemoMaterials.Marker : original;
             editMesh = null;
             editStarted = Stopwatch.GetTimestamp();
+            EditChain.Begin(editStarted, editCell);
             if (editsMs.Count == 0 && terrain.Cast(eye, Vector3.Normalize(editFace - eye), 64)?.Hit != editCell)
                 throw new InvalidOperationException("The shared benchmark edit is occluded.");
             if (!(sections?.Edit(editCell, replacement) ?? columns!.Edit(editCell, replacement)))
@@ -248,6 +249,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
             settledAt = elapsed;
         if (editStarted != 0 && editedVisible)
         {
+            EditChain.End();
             editsMs.Add(Stopwatch.GetElapsedTime(editStarted, now).TotalMilliseconds);
             editStarted = 0;
             if (editsMs.Count == 4)
@@ -327,7 +329,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         double Pct(double[] values, double percentile) => values[(int)Math.Ceiling(values.Length * percentile) - 1];
         var summary = new
         {
-            SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
+            EditChainEvents = EditChain.Completed, SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
             Route = "legacy-volume-match-v1", Generator = generator, Seed = seed, Mode = mode, Verify = verify,
             HorizontalDistance, Coverage.VerticalDistance, Coverage.FarClip, HorizontalDetailRadius = horizontalRadius,
             VerticalDetailRadius = volumetric ? verticalRadius : (int?)null, terrain.Bounds,

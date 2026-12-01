@@ -8,7 +8,7 @@ namespace Voxelith.Benchmarks;
 // Off unless requested for a benchmark process. Nested phase times/allocations are inclusive.
 internal static class SectionWorkStudy
 {
-    internal enum Phase { Generate, Pack, Unpack, Mesh }
+    internal enum Phase { Generate, Pack, Unpack, Mesh, LodGenerate }
     internal readonly record struct Timer(long Start, long Bytes, Phase Phase) : IDisposable
     {
         public void Dispose()
@@ -22,7 +22,7 @@ internal static class SectionWorkStudy
     }
 
     public static readonly bool Enabled = Environment.GetEnvironmentVariable("VOXELITH_SECTION_METRICS") == "1";
-    private static readonly long[] ticks = new long[4], allocations = new long[4], calls = new long[4];
+    private static readonly long[] ticks = new long[5], allocations = new long[5], calls = new long[5];
     private static long processStart, peakMeta, peakHeaders, peakResident;
     private static int dictSlot, setSlot;
     private static long emptyContainers, arrayHeader;

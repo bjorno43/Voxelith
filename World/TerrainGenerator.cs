@@ -24,6 +24,13 @@ internal interface ISectionGenerator
         return false;
     }
 
+    bool TryUniformSlabHandle(int minY, int maxYExclusive, out uint handle)
+    {
+        bool known = TryUniformSlab(minY, maxYExclusive, out var historical);
+        handle = historical;
+        return known;
+    }
+
     void SampleVerticalLine(int x, int z, int y, int stride, Span<Material> destination)
     {
         for (int i = 0; i < destination.Length; i++)
@@ -47,7 +54,9 @@ internal interface ISectionGenerator
     }
 }
 
-internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISectionGenerator
+internal interface IByteSectionGenerator : ISectionGenerator { }
+
+internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : IByteSectionGenerator
 {
     public ITerrainGenerator Generator => generator;
     public WorldBounds Bounds => new(0, generator.Height);

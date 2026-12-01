@@ -13,17 +13,10 @@ internal static class MaterialShaderStudy
             ?? throw new InvalidDataException(filename);
         using var reader = new StreamReader(resource);
         string template = reader.ReadToEnd();
-        template = Replace(template, "(faceSurface >> 3) & 255u", "(faceSurface >> 3) & 0xffffffu");
-        template = Replace(template, "faceSurface >> 11", "(faceSurface >> 27) & 15u");
-        const string records = """
-            struct MaterialRecord { vec4 top; vec4 side; vec4 bottom; };
-            layout(std430, set=0, binding=0) readonly buffer Materials { MaterialRecord rows[]; };
-            vec4 materialColor(uint slot, uint face) {
-                if (face == 2u) return rows[slot].top;
-                if (face == 3u) return rows[slot].bottom;
-                return rows[slot].side;
-            }
-            """;
+        int start = template.IndexOf("struct MaterialRecord", StringComparison.Ordinal);
+        int end = template.IndexOf("/* END_MATERIAL_TABLE */", StringComparison.Ordinal);
+        string records = template[start..end];
+        template = template.Remove(start, end - start);
         int Compile(string palette) => VulkanRenderer.CompileSource(filename, ShaderKind.FragmentShader,
             Replace(template, "/* MATERIAL_PALETTE */", "const float worldHeight = 64.0;\n" + palette)).Length;
         int tableBytes = Compile(records);

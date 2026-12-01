@@ -30,6 +30,7 @@ internal sealed class Terrain
     private readonly ISectionGenerator generator;
     private readonly bool retainUnloadedEdits;
     private readonly MaterialRegistry? sessionMaterials;
+    private readonly bool legacySave;
 
     public Terrain(ITerrainGenerator generator, bool retainUnloadedEdits = false, ChunkEdits[]? savedEdits = null)
         : this(new LegacySectionGenerator(generator), retainUnloadedEdits)
@@ -38,7 +39,7 @@ internal sealed class Terrain
             RestoreEdits(savedEdits);
     }
 
-    public Terrain(ISectionGenerator generator, bool retainUnloadedEdits = false, MaterialRegistry? sessionMaterials = null)
+    public Terrain(ISectionGenerator generator, bool retainUnloadedEdits = false, MaterialRegistry? sessionMaterials = null, bool legacySave = false)
     {
         Bounds = generator.Bounds;
         if (generator is LegacySectionGenerator && Bounds.MaxYExclusive is < 1 or > MaxHeight)
@@ -49,10 +50,12 @@ internal sealed class Terrain
         VolumeBoundary = new(Bounds);
         this.retainUnloadedEdits = retainUnloadedEdits;
         this.sessionMaterials = sessionMaterials;
+        this.legacySave = legacySave;
     }
 
     public long EditRevision { get; private set; }
     public bool RequiresSectionStreaming => generator is not LegacySectionGenerator;
+    internal MaterialRegistry? Materials => sessionMaterials;
     internal ISectionGenerator SectionGenerator => generator;
     public int LoadedCount => columns.Count;
     public int ResidentSections => sections.Count;
@@ -156,9 +159,9 @@ internal sealed class Terrain
         return generated;
     }
 
-    internal Dictionary<Cell, Material> SnapshotVolumeEdits(VolumeBrick brick)
+    internal Dictionary<Cell, MaterialHandle> SnapshotVolumeEdits(VolumeBrick brick)
     {
-        var result = new Dictionary<Cell, Material>();
+        var result = new Dictionary<Cell, MaterialHandle>();
         var first = brick.First;
         int span = brick.Span;
         if (edits.Count < span * span)
@@ -185,7 +188,7 @@ internal sealed class Terrain
                     continue;
                 var origin = new SectionCoord(column.X, y, column.Z).Origin;
                 foreach (var (index, material) in changes)
-                    result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), checked((Material)material));
+                    result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), material);
             }
         }
     }
@@ -201,7 +204,7 @@ internal sealed class Terrain
     public SectionNeighborhood SnapshotSection(SectionCoord coord) => new(GetSection(coord),
         GetSection(coord.Offset(new(-1, 0, 0))), GetSection(coord.Offset(new(1, 0, 0))),
         GetSection(coord.Offset(new(0, -1, 0))), GetSection(coord.Offset(new(0, 1, 0))),
-        GetSection(coord.Offset(new(0, 0, -1))), GetSection(coord.Offset(new(0, 0, 1))));
+        GetSection(coord.Offset(new(0, 0, -1))), GetSection(coord.Offset(new(0, 0, 1)))) { Materials = sessionMaterials };
 
     public SectionNeighborhood[] Snapshot(ChunkCoord coord)
     {
@@ -224,30 +227,30 @@ internal sealed class Terrain
         return true;
     }
 
-    public bool TryGet(Cell cell, out Material material)
-    {
-        bool known = TryGetHandle(cell, out var handle);
-        material = checked((Material)handle);
-        return known;
-    }
-
-    public Material Get(Cell cell) => TryGet(cell, out var material) ? material : VoxelMaterial.Air;
+    public bool TryGet(Cell cell, out MaterialHandle material) => TryGetHandle(cell, out material);
+    public MaterialHandle Get(Cell cell) => TryGetHandle(cell, out var material) ? material : VoxelMaterial.Air;
 
     public int SetSection(Cell cell, MaterialHandle handle, Span<SectionCoord> affected)
     {
         sessionMaterials?.InteractiveMaterial(handle);
+        if (legacySave && (!MaterialRegistry.IsHistorical(handle) || sessionMaterials![handle].IsMissing))
+            throw new InvalidDataException("This material requires a v3 world. Use --convert-save to create a separate v3 copy.");
         var coord = SectionCoord.FromCell(cell);
         if (!Bounds.Contains(cell.Y) || !sections.TryGetValue(coord, out var data))
             return 0;
         int index = SectionCoord.Index(cell);
         if (data.Get(index) == handle)
             return 0;
+        var trace = Voxelith.Benchmarks.EditChain.Current;
+        trace?.Mark("mutation-start");
         if (retainUnloadedEdits)
         {
             RememberEdit(coord, cell, index, handle);
             EditRevision++;
         }
-        sections[coord] = data.WithEdit(index, handle);
+        trace?.Mark("palette-start");
+        sections[coord] = data.WithEdit(index, handle, trace);
+        trace?.Mark("mutation-end");
 
         affected[0] = coord;
         int count = 1;
@@ -306,7 +309,7 @@ internal sealed class Terrain
 
     private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<int, Dictionary<int, MaterialHandle>> changes) =>
         new(coord.X, coord.Z, changes.SelectMany(layer => layer.Value.Select(voxel =>
-            VoxelEdit.FromSectionAddress(layer.Key, voxel.Key, checked((Material)voxel.Value)))).ToArray());
+            VoxelEdit.FromSectionAddress(layer.Key, voxel.Key, voxel.Value))).ToArray());
 
     public SectionEdits[] CopySectionEdits() => edits.OrderBy(column => column.Key.X).ThenBy(column => column.Key.Z)
         .SelectMany(column => column.Value.OrderBy(layer => layer.Key)

@@ -16,7 +16,7 @@ internal static class MaterialStorageStudy
         public int Layers => 16;
         public bool IsSolid(int x, int y, int z) => (uint)x < 16 && (uint)y < 16 && (uint)z < 16 &&
             Cells[Terrain.Offset(x, y, z)] != 0;
-        public Material MaterialOnFace(int x, int y, int z, int direction) =>
+        public MaterialHandle MaterialOnFace(int x, int y, int z, int direction) =>
             Cells[Terrain.Offset(x, y, z)];
     }
 
@@ -25,7 +25,7 @@ internal static class MaterialStorageStudy
         public int Layers => 16;
         public bool IsSolid(int x, int y, int z) => (uint)x < 16 && (uint)y < 16 && (uint)z < 16 &&
             Section.Get(Terrain.Offset(x, y, z)) != 0;
-        public Material MaterialOnFace(int x, int y, int z, int direction) =>
+        public MaterialHandle MaterialOnFace(int x, int y, int z, int direction) =>
             checked((Material)Section.Get(Terrain.Offset(x, y, z)));
     }
 
@@ -98,7 +98,7 @@ internal static class MaterialStorageStudy
             foreach (var section in sections)
             {
                 meshScratch.Clear();
-                if (mode == 1) Mesher.Append(new PackedVolume(section.Packed), meshScratch);
+                if (mode == 1) Mesher.AppendVolume(new PackedVolume(section.Packed), meshScratch);
                 else
                 {
                     var center = section.Source;
@@ -109,7 +109,7 @@ internal static class MaterialStorageStudy
                         // Synchronous benchmark borrow ends with Append. Nothing retains this section.
                         center = decodeScratch;
                     }
-                    Mesher.Append(new DenseVolume(center), meshScratch);
+                    Mesher.AppendVolume(new DenseVolume(center), meshScratch);
                 }
                 total += meshScratch.Count;
             }

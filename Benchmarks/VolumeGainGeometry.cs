@@ -18,7 +18,7 @@ internal sealed class VolumeGainGrids(Terrain terrain)
         return (cell, face) =>
         {
             if (last == null || !last.Contains(cell)) last = Get(locate(cell));
-            return last.MaterialAt(cell, face);
+            return checked((byte)last.MaterialAt(cell, face));
         };
     }
 }

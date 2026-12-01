@@ -207,7 +207,7 @@ internal static class VolumeGainStudy
         double invalidateUs = 0, rebuildMs = 0;
         bool valueChanged = false;
         long start = Stopwatch.GetTimestamp();
-        void Change(Material material)
+        void Change(MaterialHandle material)
         {
             long oldRevision = catalog.Revision(0);
             if (terrain.SetSection(p, material, new SectionCoord[4]) == 0) throw new InvalidOperationException("Edit failed.");
@@ -228,7 +228,7 @@ internal static class VolumeGainStudy
             }
         }
         Change(original == 0 ? DemoMaterials.Stone : VoxelMaterial.Air);
-        Change(original);
+        Change(checked((byte)original));
         if (catalog.Get(0, terrain, new(terrain), out _) != before[0]) throw new InvalidOperationException("Undo mismatch.");
         return new { Rebuilt = rebuilt, Reused = reused, StaleResultsRejected = 2, ValueChanged = valueChanged,
             InvalidateUs = invalidateUs, LocalRebuildMs = rebuildMs,

@@ -20,6 +20,20 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 
 `alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
 
+Voor een eigen materiaal kun je bijvoorbeeld `materialen.json` aanmaken met deze inhoud. De drie kleurgroepen gebruiken lineaire RGB-waarden van 0 tot 1.
+
+```json
+[{"key":"demo:koper","name":"Koper","top":[0.85,0.44,0.18],"side":[0.62,0.28,0.10],"bottom":[0.38,0.15,0.06]}]
+```
+
+Open een nieuwe v3-wereld met de catalogus en koper geselecteerd.
+
+```powershell
+dotnet run -c Release -- --world saves/materialendemo.json --generator alpine --volume-lod6 --materials materialen.json --place-material demo:koper
+```
+
+Een bestaande v1/v2-wereld houdt haar schema. Maak voor brede edits eerst een aparte kopie met `--convert-save <bron> <nieuw-bestand>` en open die kopie. De v3-save bewaart de sleutels. Bij het heropenen met dezelfde catalogus komen de bijbehorende kleuren terug. [Opslagcontract](docs/saveformaat-v3.md) · [M3-metingen](docs/benchmarks/2026-12-01-wide-materials/README.md)
+
 | Bediening | Actie |
 | --- | --- |
 | Klik in het venster | Muis vastleggen |
@@ -27,7 +41,9 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 | Spatie en linker Ctrl | Omhoog en omlaag |
 | Linker Shift | Sneller vliegen |
 | Linkermuisknop | Voxel weghalen |
-| Rechtermuisknop | Steen tegen het geraakte vlak plaatsen |
+| Rechtermuisknop | Geselecteerd materiaal tegen het geraakte vlak plaatsen |
+| Middelste muisknop | Materiaal van de geraakte voxel kiezen |
+| `[` en `]` | Vorig en volgend materiaal kiezen |
 | Esc | Muis vrijgeven |
 | F2 | Instellingen openen of sluiten |
 | F3 | Engine Profiler openen of sluiten |
@@ -75,7 +91,7 @@ Elk zichtbaar vlak krijgt een eigen materiaal. De LOD-berekening laat het blootg
 
 Gras en aarde krijgen kleurvariatie over meerdere chunks vanuit dezelfde wereldcoördinaten. Fijne voxeltinten vervagen op grote pixelafdrukken. Lichte afstandsnevel brengt het verre terrein geleidelijk dichter bij de kleur van de lucht.
 
-`World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. Het register gebruikt blijvende namespaced sleutels en 32-bit sessiehandles. De huidige renderer en interactieve edits gebruiken de historische materialen 0–8. [Register en savecontract](docs/saveformaat-v3.md)
+`World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. Het register gebruikt blijvende namespaced sleutels en 32-bit sessiehandles. Beide renderpaden tonen brede materialen en gebruiken één magenta weergave voor ontbrekende definities. [Register en savecontract](docs/saveformaat-v3.md)
 
 De detailopslag gebruikt per 16³-sectie een lokaal palet met 32-bit handles. De regressietest `--section-palette-smoke` controleert alle 4.096 kardinaliteiten, bewerkingen en sectiegrenzen. Met `--section-palette-study` meet je hoge materiaaldiversiteit op de CPU. [M2 en de vergelijking met M1](docs/benchmarks/2026-12-01-section-palettes/README.md)
 

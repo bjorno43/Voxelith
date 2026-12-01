@@ -21,11 +21,13 @@ internal sealed class MaterialRegistry
     private static readonly string[] Historical = ["voxelith:air", "voxelith:grass", "voxelith:soil", "voxelith:stone",
         "voxelith:slate", "voxelith:snow", "voxelith:bark", "voxelith:leaves", "voxelith:marker"];
     private static readonly MaterialDefinition Missing = new("Missing material", new Vector3(1, 0, 1));
-    internal readonly record struct Entry(MaterialHandle Handle, string Key, MaterialDefinition Definition, bool IsMissing);
+    internal readonly record struct Entry(MaterialHandle Handle, string Key, MaterialDefinition Definition, bool IsMissing, uint GpuSlot);
 
     private readonly FrozenDictionary<string, MaterialDefinition> installed;
     private readonly FrozenDictionary<string, MaterialHandle> handles;
     private readonly Entry[] entries;
+    public int RenderSlotCount { get; }
+    public ReadOnlySpan<Entry> Entries => entries;
     private readonly bool hasWorldPlaceholders;
 
     public MaterialRegistry(IEnumerable<KeyValuePair<string, MaterialDefinition>> definitions)
@@ -41,18 +43,23 @@ internal sealed class MaterialRegistry
             ValidateKey(key);
             if (Array.IndexOf(Historical, key) < 0) extensions.Add(key);
         }
+        uint nextSlot = 1;
+        uint? missingSlot = null;
         entries = Historical.Concat(extensions).Select((key, index) =>
         {
-            if (index == 0) return new Entry(0, key, new("Air", Vector3.Zero), false);
+            if (index == 0) return new Entry(0, key, new("Air", Vector3.Zero), false, 0);
             bool present = installed.TryGetValue(key, out var definition);
-            return new Entry((uint)index, key, present ? definition : Missing, !present);
+            uint slot = present ? nextSlot++ : (missingSlot ??= nextSlot++);
+            return new Entry((uint)index, key, present ? definition : Missing, !present, slot);
         }).ToArray();
+        RenderSlotCount = checked((int)nextSlot);
         handles = entries.ToFrozenDictionary(e => e.Key, e => e.Handle, StringComparer.Ordinal);
         hasWorldPlaceholders = entries.Skip(Historical.Length).Any(e => e.IsMissing);
     }
 
     public MaterialRegistry ForWorld(string[] required) =>
         !hasWorldPlaceholders && required.All(handles.ContainsKey) ? this : new(installed, required);
+    public int Count => entries.Length;
     public bool Contains(MaterialHandle handle) => handle < entries.Length;
     public Entry this[MaterialHandle handle] => Contains(handle) ? entries[handle] :
         throw new InvalidDataException($"Unknown material handle {handle} in this session.");
@@ -60,19 +67,13 @@ internal sealed class MaterialRegistry
         throw new InvalidDataException($"Unknown material key '{key}' in this session.");
     public string Name(MaterialHandle id) => this[id].Definition.Name;
     public IEnumerable<Entry> MissingMaterials => entries.Where(e => e.IsMissing);
-    public IEnumerable<Entry> InteractiveEntries => entries.Take(Historical.Length).Skip(1);
+    public IEnumerable<Entry> InteractiveEntries => entries.Skip(1);
 
     public static bool IsHistorical(MaterialHandle handle) => handle < Historical.Length;
     public static string HistoricalKey(MaterialHandle handle) => IsHistorical(handle) ? Historical[handle] :
         throw new InvalidDataException($"Legacy material {handle} needs an explicit compatibility map.");
 
-    public Material InteractiveMaterial(MaterialHandle handle)
-    {
-        var entry = this[handle];
-        if (!IsHistorical(handle) || entry.IsMissing)
-            throw new InvalidDataException($"Material '{entry.Key}' needs the wide material path. M1 can preserve it in v3; interactive edits and rendering require installed historical materials.");
-        return (Material)handle;
-    }
+    public MaterialHandle InteractiveMaterial(MaterialHandle handle) => this[handle].Handle;
 
     public static void ValidateKey(string? key)
     {

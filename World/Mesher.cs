@@ -6,14 +6,17 @@ internal readonly record struct Vertex(Vector3 Position, uint Surface)
 {
     public const uint CrosshairOutline = 0x80000000;
     public const uint CrosshairFill = 0x80000001;
-    public const int LodShift = 11;
+    public const int LodShift = 27;
+    public const uint SlotMask = 0x00ff_ffff;
+    public static uint Pack(uint slot, int direction) => slot <= SlotMask && (uint)direction < 6
+        ? (slot << 3) | (uint)direction : throw new ArgumentOutOfRangeException(nameof(slot));
 }
 
 internal interface IMeshingVolume
 {
     int Layers { get; }
     bool IsSolid(int x, int y, int z);
-    Material MaterialOnFace(int x, int y, int z, int direction);
+    MaterialHandle MaterialOnFace(int x, int y, int z, int direction);
 }
 
 internal interface IQuadSink
@@ -21,11 +24,11 @@ internal interface IQuadSink
     void Quad(uint handle, int direction, Vector3 a, Vector3 b, Vector3 c, Vector3 d);
 }
 
-internal readonly struct VertexQuads(List<Vertex> vertices) : IQuadSink
+internal readonly struct VertexQuads(List<Vertex> vertices, MaterialRegistry? materials = null) : IQuadSink
 {
     public void Quad(uint handle, int direction, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
-        uint surface = (uint)direction | ((uint)checked((byte)handle) << 3);
+        uint surface = Vertex.Pack(materials?[handle].GpuSlot ?? handle, direction);
         vertices.Add(new(a, surface));
         vertices.Add(new(b, surface));
         vertices.Add(new(c, surface));
@@ -72,16 +75,16 @@ internal static class Mesher
     }
 
     public static void Append(SectionNeighborhood section, List<Vertex> vertices, int originY = 0) =>
-        SectionMeshWork.Visit(section, new VertexQuads(vertices), originY);
+        SectionMeshWork.Visit(section, new VertexQuads(vertices, section.Materials), originY);
 
-    public static Vertex[] Build<T>(T chunk) where T : struct, IMeshingVolume
+    public static Vertex[] Build<T>(T chunk, MaterialRegistry? materials = null) where T : struct, IMeshingVolume
     {
         var vertices = new List<Vertex>();
-        Append(chunk, vertices);
+        AppendVolume(chunk, vertices, materials: materials);
         return vertices.ToArray();
     }
 
-    public static void Append<T>(T chunk, List<Vertex> vertices, int originY = 0) where T : struct, IMeshingVolume
+    public static void AppendVolume<T>(T chunk, List<Vertex> vertices, int originY = 0, MaterialRegistry? materials = null) where T : struct, IMeshingVolume
     {
         int layers = chunk.Layers;
         int cells = Size * Size * layers;
@@ -92,48 +95,49 @@ internal static class Mesher
             faces[direction] = face.Neighbor.X != 0 ? face with { Width = layers } :
                 face.Neighbor.Y != 0 ? face with { Slices = layers } : face with { Rows = layers };
         }
-        Span<Material> masks = stackalloc Material[DirectionCount * cells];
-        masks.Clear();
-
-        for (int y = 0; y < chunk.Layers; y++)
-        for (int z = 0; z < Size; z++)
-        for (int x = 0; x < Size; x++)
+        var scratch = System.Buffers.ArrayPool<uint>.Shared.Rent(DirectionCount * cells);
+        try
         {
-            if (!chunk.IsSolid(x, y, z))
-                continue;
+            var masks = scratch.AsSpan(0, DirectionCount * cells);
+            masks.Clear();
 
+            for (int y = 0; y < chunk.Layers; y++)
+            for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+            {
+                if (!chunk.IsSolid(x, y, z))
+                    continue;
+
+                for (int direction = 0; direction < Faces.Length; direction++)
+                {
+                    var face = faces[direction];
+                    if (!chunk.IsSolid(x + face.Neighbor.X, y + face.Neighbor.Y, z + face.Neighbor.Z))
+                        masks[direction * cells + face.Index(x, y, z)] = chunk.MaterialOnFace(x, y, z, direction);
+                }
+            }
+
+            var origin = new Vector3(0, originY, 0);
             for (int direction = 0; direction < Faces.Length; direction++)
             {
                 var face = faces[direction];
-                if (!chunk.IsSolid(x + face.Neighbor.X, y + face.Neighbor.Y, z + face.Neighbor.Z))
-                    masks[direction * cells + face.Index(x, y, z)] = chunk.MaterialOnFace(x, y, z, direction);
+                var directionalMask = masks.Slice(direction * cells, cells);
+                for (int slice = 0; slice < face.Slices; slice++)
+                {
+                    MergePlane(directionalMask.Slice(slice * face.PlaneArea, face.PlaneArea), face,
+                        direction, slice + ((direction & 1) == 0 ? 1 : 0), 1, origin, new VertexQuads(vertices, materials));
+                }
             }
         }
-
-        var origin = new Vector3(0, originY, 0);
-        for (int direction = 0; direction < Faces.Length; direction++)
-        {
-            var face = faces[direction];
-            var directionalMask = masks.Slice(direction * cells, cells);
-            for (int slice = 0; slice < face.Slices; slice++)
-            {
-                MergePlane(directionalMask.Slice(slice * face.PlaneArea, face.PlaneArea), face,
-                    direction, slice + ((direction & 1) == 0 ? 1 : 0), 1, origin, vertices);
-            }
-        }
+        finally { System.Buffers.ArrayPool<uint>.Shared.Return(scratch); }
     }
 
-    public static void AppendBoundary(Span<Material> mask, int direction, int width, int step, int size,
-        List<Vertex> vertices) => MergePlane(mask, Faces[direction] with { Width = width, Rows = width },
-        direction, (direction & 1) == 0 ? size : 0, step, Vector3.Zero, vertices);
+    public static void AppendBoundary(Span<MaterialHandle> mask, int direction, int width, int step, int size,
+        VertexQuads sink) => MergePlane(mask, Faces[direction] with { Width = width, Rows = width },
+        direction, (direction & 1) == 0 ? size : 0, step, Vector3.Zero, sink);
 
-    public static void AppendFace(Span<Material> mask, int direction, int width, int rows, int step, int plane,
-        Vector3 offset, List<Vertex> vertices) =>
-        MergePlane(mask, Faces[direction] with { Width = width, Rows = rows }, direction, plane, step, offset, vertices);
-
-    private static void MergePlane(Span<Material> mask, Face face, int direction, int plane, int step, Vector3 origin,
-        List<Vertex> vertices)
-        => MergePlane(mask, face, direction, plane, step, origin, new VertexQuads(vertices));
+    public static void AppendFace(Span<MaterialHandle> mask, int direction, int width, int rows, int step, int plane,
+        Vector3 offset, VertexQuads sink) =>
+        MergePlane(mask, Faces[direction] with { Width = width, Rows = rows }, direction, plane, step, offset, sink);
 
     internal static void SectionPlane<T, TSink>(Span<T> mask, int direction, int slice, int originY, TSink sink)
         where T : unmanaged, IBinaryInteger<T> where TSink : struct, IQuadSink =>

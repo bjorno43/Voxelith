@@ -11,6 +11,14 @@ const vec3 faceNormal[6] = vec3[](
 const float faceLight[6] = float[](.76, .65, 1.0, .53, .86, .70);
 
 /* MATERIAL_PALETTE */
+struct MaterialRecord { vec4 top; vec4 side; vec4 bottom; };
+layout(std430, set=0, binding=0) readonly buffer Materials { MaterialRecord rows[]; };
+vec4 materialColor(uint slot, uint face) {
+    if (face == 2u) return rows[slot].top;
+    if (face == 3u) return rows[slot].bottom;
+    return rows[slot].side;
+}
+/* END_MATERIAL_TABLE */
 
 uint voxelHash(ivec3 voxel) {
     uvec3 bits = uvec3(voxel);
@@ -40,8 +48,8 @@ void main() {
         return;
     }
     uint direction = faceSurface & 7u;
-    uint material = (faceSurface >> 3) & 255u;
-    uint level = faceSurface >> 11;
+    uint material = (faceSurface >> 3) & 0xffffffu;
+    uint level = (faceSurface >> 27) & 15u;
     float cellSize = float(1u << level);
     float pixelFootprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
 

@@ -128,7 +128,7 @@ internal static class AlpineSmoke
         var coord = ChunkCoord.FromCell(cell);
         var tile = LodTile.At(coord, 0);
         Span<ChunkCoord> affected = stackalloc ChunkCoord[3];
-        byte original = terrain.Get(cell);
+        uint original = terrain.Get(cell);
         using (var world = DemoWorlds.Open(path, 1337, DemoWorlds.Alpine))
         {
             world.Terrain.Load(coord, world.Terrain.GenerateChunk(coord));

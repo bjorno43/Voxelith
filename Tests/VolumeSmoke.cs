@@ -28,7 +28,7 @@ internal static class VolumeSmoke
     {
         var solid = new Terrain(new SolidGenerator());
         var coarse = VolumeBrick.At(new(0, 0, 0), 1);
-        var coarseGrid = VolumeGrid.Generate(solid, coarse, new Dictionary<Cell, Material>());
+        var coarseGrid = VolumeGrid.Generate(solid, coarse, new Dictionary<Cell, MaterialHandle>());
         Require(coarseGrid.State == SectionState.Uniform && coarseGrid.PayloadBytes == 0, "A homogeneous brick used a dense grid.");
         for (int side = 0; side < Mesher.DirectionCount; side++)
         {
@@ -87,7 +87,7 @@ internal static class VolumeSmoke
     {
         var plain = new Terrain(new VerticalTerrain(1337));
         var tall = new Terrain(new VerticalTerrain(1337, tall: true));
-        var edits = new Dictionary<Cell, Material>();
+        var edits = new Dictionary<Cell, MaterialHandle>();
         var platform = VolumeBrick.At(SectionCoord.FromCell(new(0, 320, -8)), 3);
         var grid = VolumeGrid.Generate(plain, platform, edits);
         var repeated = VolumeGrid.Generate(tall, platform, edits);

@@ -107,13 +107,13 @@ internal sealed unsafe partial class VulkanRenderer
         phases.BufferGrowth.End(phase);
     }
 
-    private MappedBuffer CreateMappedBuffer(ulong size, BufferUsageFlags usage)
+    private MappedBuffer CreateMappedBuffer(ulong size, BufferUsageFlags usage, bool checkBudget = false)
     {
         FramePhases phases = default;
-        return CreateMappedBuffer(size, usage, ref phases);
+        return CreateMappedBuffer(size, usage, ref phases, checkBudget);
     }
 
-    private MappedBuffer CreateMappedBuffer(ulong size, BufferUsageFlags usage, ref FramePhases phases)
+    private MappedBuffer CreateMappedBuffer(ulong size, BufferUsageFlags usage, ref FramePhases phases, bool checkBudget = false)
     {
         var info = new BufferCreateInfo
         {
@@ -126,7 +126,7 @@ internal sealed unsafe partial class VulkanRenderer
             vk.GetBufferMemoryRequirements(device, buffer, out var requirements);
             var phase = phases.Start();
             memory = Allocate(requirements, MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
-                out var actualFlags);
+                out var actualFlags, checkBudget);
             phases.ArenaAllocate.End(phase);
             Check(vk.BindBufferMemory(device, buffer, memory, 0), "Bind shared terrain buffer");
             void* address;

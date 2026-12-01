@@ -8,7 +8,8 @@ internal static class VolumeLod6Smoke
     public static void Run()
     {
         VerifyCut();
-        VerifySparseEdits();
+        VerifySparseEdits(DemoMaterials.Stone, DemoMaterials.Stone);
+        VerifySparseEdits(0x20003, 0x10003);
     }
 
     private static void VerifyCut()
@@ -53,42 +54,43 @@ internal static class VolumeLod6Smoke
             throw new InvalidOperationException("The recursive face lookup missed a touching brick or returned a duplicate.");
     }
 
-    private static void VerifySparseEdits()
+    private static void VerifySparseEdits(uint rock, uint replacement)
     {
         var brick = VolumeBrick.At(new(-8, -8, -8), 6);
         var anchor = brick.Origin + new Cell(8, 8, 8);
         var unrepresented = brick.Origin + new Cell(7, 17, 7);
-        var source = new ThresholdTerrain(brick.Origin);
+        var source = new ThresholdTerrain(brick.Origin, rock);
         var terrain = new Terrain(source);
-        var unchanged = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material>());
+        var unchanged = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, MaterialHandle>());
         if (!unchanged.IsSolidAt(anchor) || source.Samples != 64 * 64 * 64)
             throw new InvalidOperationException("LOD 6 did not use a bounded baseline sample.");
 
-        var removed = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material> { [anchor] = VoxelMaterial.Air });
-        var swapped = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, Material>
+        var removed = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, MaterialHandle> { [anchor] = VoxelMaterial.Air });
+        var swapped = VolumeGrid.Generate(terrain, brick, new Dictionary<Cell, MaterialHandle>
         {
-            [anchor] = VoxelMaterial.Air, [unrepresented] = DemoMaterials.Stone
+            [anchor] = VoxelMaterial.Air, [unrepresented] = replacement
         });
-        if (removed.IsSolidAt(anchor) || !swapped.IsSolidAt(anchor) || source.Samples != 3 * 64 * 64 * 64 + 1)
+        if (removed.IsSolidAt(anchor) || swapped.MaterialAt(anchor, 2) != rock || source.Samples != 3 * 64 * 64 * 64 + 1)
             throw new InvalidOperationException("A sampled edit was weighted twice or an unsampled edit was ignored.");
 
-        var gapped = new Terrain(new ThresholdTerrain(brick.Origin, omitAnchor: true));
-        var added = VolumeGrid.Generate(gapped, brick, new Dictionary<Cell, Material> { [anchor] = DemoMaterials.Stone });
+        var gapped = new Terrain(new ThresholdTerrain(brick.Origin, rock, omitAnchor: true));
+        var added = VolumeGrid.Generate(gapped, brick, new Dictionary<Cell, MaterialHandle> { [anchor] = DemoMaterials.Stone });
         if (added.IsSolidAt(anchor))
             throw new InvalidOperationException("A single edit at an anchor was counted as a whole sample region.");
     }
 
-    private sealed class ThresholdTerrain(Cell origin, bool omitAnchor = false) : ISectionGenerator
+    private sealed class ThresholdTerrain(Cell origin, uint rock, bool omitAnchor = false) : ISectionGenerator
     {
         public WorldBounds Bounds => new(-32768, 32768);
         public int Samples { get; private set; }
 
-        public Material Sample(Cell cell)
+        public Material Sample(Cell cell) => throw new InvalidOperationException("Narrow sparse sample.");
+        public uint SampleHandle(Cell cell)
         {
             Samples++;
             int x = cell.X - origin.X, y = cell.Y - origin.Y, z = cell.Z - origin.Z;
             bool solid = (uint)x < 64 && (uint)z < 64 && (uint)y < 16;
-            return solid && !(omitAnchor && (x, y, z) == (8, 8, 8)) ? DemoMaterials.Stone : VoxelMaterial.Air;
+            return solid && !(omitAnchor && (x, y, z) == (8, 8, 8)) ? rock : VoxelMaterial.Air;
         }
     }
 }

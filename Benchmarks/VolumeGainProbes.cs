@@ -98,7 +98,7 @@ internal static class VolumeGainProbes
             for (int i = 0; i < line.Length; i++, cell += step)
             {
                 if (axis != 1) source[i] = terrain.SectionGenerator.Sample(cell);
-                if (edits.Count != 0 && edits.TryGetValue(cell, out var changed)) source[i] = changed;
+                if (edits.Count != 0 && edits.TryGetValue(cell, out var changed)) source[i] = checked((byte)changed);
             }
             truth.Clear();
             for (int i = 0; i <= line.Length; i++)

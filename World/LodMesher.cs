@@ -2,68 +2,23 @@ using System.Numerics;
 
 namespace Voxelith.World;
 
-internal readonly record struct LodVolume(bool[] Occupancy, Material[] Materials, int Layers, int Width) : IMeshingVolume
+internal readonly record struct LodVolume(bool[] Occupancy, MaterialHandle[] Materials, int Layers, int Width) : IMeshingVolume
 {
     public bool IsSolid(int x, int y, int z) =>
         (uint)x < Width && (uint)y < Layers && (uint)z < Width &&
         Occupancy[Terrain.Offset(x, y, z)];
 
-    public Material MaterialOnFace(int x, int y, int z, int direction) =>
+    public MaterialHandle MaterialOnFace(int x, int y, int z, int direction) =>
         Materials[Terrain.Offset(x, y, z) * Mesher.DirectionCount + direction];
 }
 
 internal static class LodMesher
 {
     private const int Size = Terrain.ChunkSize;
-    private const int MaterialIdCount = byte.MaxValue + 1;
-
-    internal ref struct MaterialVotes
-    {
-        private readonly Span<int> counts;
-        private readonly Span<byte> ids;
-        private int used;
-
-        public MaterialVotes(Span<int> counts, Span<byte> ids)
-        {
-            this.counts = counts;
-            this.ids = ids;
-        }
-
-        public void Add(Material material)
-        {
-            byte id = (byte)material;
-            if (counts[id]++ == 0)
-                ids[used++] = id;
-        }
-
-        public Material Winner()
-        {
-            int bestCount = 0;
-            byte bestId = 0;
-            foreach (byte id in ids[..used])
-            {
-                int count = counts[id];
-                if (count > bestCount || (count == bestCount && id < bestId))
-                {
-                    bestCount = count;
-                    bestId = id;
-                }
-            }
-            return (Material)bestId;
-        }
-
-        public void Reset()
-        {
-            foreach (byte id in ids[..used])
-                counts[id] = 0;
-            used = 0;
-        }
-    }
-
     public static Vertex[] Build(Terrain terrain, LodTile tile, ChunkEdits[] edits)
     {
         // Boundary faces remain available for neighbors with different occupancy or resolution.
-        var mesh = Mesher.Build(Downsample(terrain, tile, edits));
+        var mesh = Mesher.Build(Downsample(terrain, tile, edits), terrain.Materials);
         uint lod = (uint)tile.SamplingLevel << Vertex.LodShift;
         var verticalOrigin = new Vector3(0, tile.BottomY(terrain.WorldHeight), 0);
         for (int i = 0; i < mesh.Length; i++)
@@ -80,14 +35,13 @@ internal static class LodMesher
         int height = terrain.WorldHeight;
         var (occupied, representative) = AggregateOccupancy(source, tile, height);
         int layers = (tile.TopY(height) - tile.BottomY(height)) / tile.CellSize;
-        var materials = new Material[occupied.Length * Mesher.DirectionCount];
+        var materials = new MaterialHandle[occupied.Length * Mesher.DirectionCount];
         int width = tile.WidthInCells;
         var volume = new LodVolume(occupied, materials, layers, width);
-        Span<int> counts = stackalloc int[2 * MaterialIdCount];
-        Span<byte> ids = stackalloc byte[2 * MaterialIdCount];
-        counts.Clear();
-        var exposedVotes = new MaterialVotes(counts[..MaterialIdCount], ids[..MaterialIdCount]);
-        var fallbackVotes = new MaterialVotes(counts[MaterialIdCount..], ids[MaterialIdCount..]);
+        Span<uint> keys = stackalloc uint[64];
+        Span<int> counts = stackalloc int[64];
+        var exposedVotes = new MaterialVotes(keys[..32], counts[..32]);
+        var fallbackVotes = new MaterialVotes(keys[32..], counts[32..]);
         var origin = tile.Origin;
         int step = tile.CellSize;
         for (int y = 0; y < layers; y++)
@@ -105,7 +59,7 @@ internal static class LodMesher
                 if (volume.IsSolid(x + normal.X, y + normal.Y, z + normal.Z))
                     continue;
 
-                Material material = SurfaceMaterial(source, start, normal, step, sampleStep, height, representative[Terrain.Offset(x, y, z)],
+                MaterialHandle material = SurfaceMaterial(source, start, normal, step, sampleStep, height, representative[Terrain.Offset(x, y, z)],
                     ref exposedVotes, ref fallbackVotes);
                 materials[Terrain.Offset(x, y, z) * Mesher.DirectionCount + direction] = material;
                 exposedVotes.Reset();
@@ -115,14 +69,14 @@ internal static class LodMesher
         return volume;
     }
 
-    private static (bool[] Occupied, Material[] Representative) AggregateOccupancy(LodSource source, LodTile tile, int height)
+    private static (bool[] Occupied, MaterialHandle[] Representative) AggregateOccupancy(LodSource source, LodTile tile, int height)
     {
         int step = tile.CellSize;
         int bottom = tile.BottomY(height);
         int layers = (tile.TopY(height) - bottom) / step;
         var origin = tile.Origin;
         var counts = new int[Size * Size * layers];
-        var representative = new Material[counts.Length];
+        var representative = new MaterialHandle[counts.Length];
         Span<ulong> bands = stackalloc ulong[layers];
         for (int y = 0; y < layers; y++)
         {
@@ -168,15 +122,15 @@ internal static class LodMesher
         return (occupied, representative);
     }
 
-    private static Material SurfaceMaterial(LodSource source, Cell start, Cell normal, int size, int stride,
-        int height, Material representative, ref MaterialVotes exposed, ref MaterialVotes fallback)
+    private static MaterialHandle SurfaceMaterial(LodSource source, Cell start, Cell normal, int size, int stride,
+        int height, MaterialHandle representative, ref MaterialVotes exposed, ref MaterialVotes fallback)
     {
         if (normal.Y != 0)
             VoteVertical(source, start, normal.Y, size, stride, height, ref exposed, ref fallback);
         else
             VoteHorizontal(source, start, normal, size, stride, height, ref exposed, ref fallback);
 
-        Material winner = exposed.Winner();
+        MaterialHandle winner = exposed.Winner();
         if (winner == VoxelMaterial.Air)
             winner = fallback.Winner();
         return winner == VoxelMaterial.Air ? representative : winner;

@@ -358,6 +358,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             stage.Add(job.Grid.Brick, new(job.Grid, job.Neighbors, mesh, vertices.Length));
             if (vertices.Length == 0 || stage.MeshBytes > MeshBytesLimit)
                 continue;
+            Voxelith.Benchmarks.EditChain.Current?.Mark("upload-queued", mesh.Brick);
             publish(mesh, vertices);
             Published++;
             budget--;
@@ -453,7 +454,17 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             SameNeighbors(neighbors, old.Neighbors))
             target.Add(brick, old);
         else
-            meshing.Add(new(target.Id, grid, neighbors, Task.Run(() => VolumeSeams.Build(grid, neighbors))));
+        {
+            var trace = Voxelith.Benchmarks.EditChain.Current;
+            trace?.Mark("mesh-queued", brick);
+            meshing.Add(new(target.Id, grid, neighbors, Task.Run(() =>
+            {
+                trace?.Mark("mesh-start", brick);
+                var result = VolumeSeams.Build(grid, neighbors, terrain.Materials);
+                trace?.Mark("mesh-end", brick);
+                return result;
+            })));
+        }
     }
 
     private VolumeGrid[][] ResolveNeighbors(VolumeFaceKeys keys)
