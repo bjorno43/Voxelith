@@ -1,3 +1,5 @@
+using Voxelith.Graphics;
+
 namespace Voxelith.World;
 
 internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vertex[]> publish,
@@ -24,6 +26,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     private bool activeCoarse;
     private Stage? stage;
     private long nextStage, nextMesh;
+    private long activeMeshBytes;
 
     private readonly record struct Request(SectionCoord Focus, SectionBox Detail);
     private readonly record struct Entry(VolumeGrid Grid, VolumeGrid[][] Neighbors, VolumeMesh Mesh, int Vertices);
@@ -41,18 +44,25 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         public Dictionary<VolumeBrick, Entry> Entries { get; } = [];
         public int GenerationIndex, MeshIndex, Missing;
         public long MeshBytes;
+        public VolumePublication[]? Groups;
+        public int GroupsCommitted;
+        public Dictionary<VolumeBrick, VolumePublication> GroupByBrick { get; } = [];
+        public Queue<VolumeBrick> MeshQueue { get; } = new();
+        public Dictionary<VolumeBrick, VolumeBrick[][]> NeighborKeys { get; } = [];
 
         public void Prepare(Dictionary<VolumeBrick, VolumeGrid> grids, IEnumerable<VolumeBrick> work)
         {
-            Ordered = work.OrderBy(brick =>
-            {
-                var first = brick.First;
-                int x = first.X + brick.Span / 2 - Request.Focus.X;
-                int y = first.Y + brick.Span / 2 - Request.Focus.Y;
-                int z = first.Z + brick.Span / 2 - Request.Focus.Z;
-                return (x * x + y * y + z * z, brick.Level, first.Y, first.Z, first.X);
-            }).ToArray();
+            Ordered = Groups == null ? work.OrderBy(brick => VolumePublication.Priority(brick, Request.Focus)).ToArray()
+                : work.ToArray();
             Missing = Ordered.Count(brick => !grids.ContainsKey(brick));
+        }
+
+        public void Add(VolumeBrick brick, Entry entry)
+        {
+            Entries.Add(brick, entry);
+            MeshBytes += (long)entry.Vertices * VertexBytes;
+            if (GroupByBrick.TryGetValue(brick, out var group))
+                group.Remaining--;
         }
     }
 
@@ -66,6 +76,9 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     public long GridPayload => grids.Values.Sum(grid => (long)grid.PayloadBytes);
     public int ActiveCount => active.Count;
     public int StagedCount => stage?.Entries.Count ?? 0;
+    public int WaitingGroups => stage == null ? 0 : (stage.Groups?.Length ?? 1) - stage.GroupsCommitted;
+    public int ActiveGroups { get; private set; }
+    public long GroupPublications { get; private set; }
     public long Generated { get; private set; }
     public long Published { get; private set; }
     public long Commits { get; private set; }
@@ -93,8 +106,17 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         Cancel();
     }
 
-    public void Tick(SectionCoord focus, SectionBox detail, int pending, int available)
+    public void Tick(SectionCoord focus, SectionBox detail, int pending, int available,
+        Func<VolumeMesh, bool>? uploaded = null)
     {
+        FramePhases phases = default;
+        Tick(focus, detail, pending, available, uploaded, ref phases);
+    }
+
+    public void Tick(SectionCoord focus, SectionBox detail, int pending, int available,
+        Func<VolumeMesh, bool>? uploaded, ref FramePhases phases)
+    {
+        var phase = phases.Start();
         if (observedRevision != terrain.EditRevision)
         {
             Cancel();
@@ -107,29 +129,51 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         bool needsPreview = activeCut == null || (nearWorld && !HasCoverageMargin(activeCut, focus));
         if (stage != null && (stage.Revision != terrain.EditRevision ||
             (nearWorld && stage.Cut.At(focus) == null) ||
-            (needsPreview && !stage.Coarse && activeRequest != request)))
+            (needsPreview && !stage.Coarse && activeRequest != request) ||
+            (stage.Groups != null && stage.Request != request && activeRequest == request)))
             Cancel();
 
         CompleteGrids();
         long publishedBefore = Published;
         CompleteMeshes(Math.Clamp(available, 0, PublishBudget));
-        if (stage is { } finished && finished.Entries.Count == finished.Cut.Leaves.Count && pending == 0 &&
-            Published == publishedBefore && finished.MeshBytes <= MeshBytesLimit)
-            Commit(finished);
+        phases.LodResults.End(phase);
+        phase = phases.Start();
+        if (stage is { } finished && finished.MeshBytes <= MeshBytesLimit)
+        {
+            if (finished.Groups != null)
+            {
+                CommitReadyGroups(finished, uploaded ?? throw new InvalidOperationException("Local publication needs upload status."));
+                // A fully uploaded target can switch together if no intermediate group ordering fits the limits.
+                if (stage == finished && finished.Entries.Count == finished.Cut.Leaves.Count && pending == 0 &&
+                    Published == publishedBefore && finished.Entries.Values.All(entry =>
+                        entry.Vertices == 0 || uploaded(entry.Mesh)))
+                    Commit(finished);
+            }
+            else if (finished.Entries.Count == finished.Cut.Leaves.Count && pending == 0 && Published == publishedBefore)
+                Commit(finished);
+        }
+        phases.LodCut.End(phase);
 
         if (stage == null && !IsSettled(focus, detail))
         {
+            phase = phases.Start();
             bool coarse = activeCut == null || (nearWorld && !HasCoverageMargin(activeCut, focus)) ||
                 rejectedDetail == request;
             stage = Begin(request, coarse);
+            ActiveGroups = 0;
             Prune();
+            phases.LodPlan.End(phase);
         }
 
         if (stage is not { } target)
             return;
+        phase = phases.Start();
+        if (target.Groups != null)
+            ScheduleLocalMeshes(target);
         ScheduleGrids(target);
-        if (target.Missing == 0)
+        if (target.Groups == null && target.Missing == 0)
             ScheduleMeshes(target);
+        phases.LodSchedule.End(phase);
         if (target.MeshBytes > MeshBytesLimit)
         {
             if (target.Coarse)
@@ -157,6 +201,29 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
 
     private Stage Begin(Request request, bool coarse)
     {
+        if (settings is { LocalPublication: true } && !coarse && activeCut != null)
+        {
+            var localCut = activeRequest == request && activeCoarse == coarse ? activeCut :
+                new VolumeCut(request.Focus, request.Detail, terrain.Bounds, coarse, settings);
+            PeakBalanceAddedBricks = Math.Max(PeakBalanceAddedBricks, localCut.BalanceAddedBricks);
+            var update = new Stage(++nextStage, request, coarse, terrain.EditRevision, localCut);
+            var dirty = localCut.Leaves.Where(brick => active.TryGetValue(brick, out var old) &&
+                (!grids.TryGetValue(brick, out var grid) || !ReferenceEquals(grid, old.Grid)));
+            update.Groups = VolumePublication.Plan(activeCut, localCut, dirty, request.Focus);
+            foreach (var group in update.Groups)
+                foreach (var brick in group.After)
+                {
+                    update.GroupByBrick.Add(brick, group);
+                    update.MeshQueue.Enqueue(brick);
+                    update.NeighborKeys.Add(brick, localCut.Neighbors(brick));
+                }
+            foreach (var (brick, entry) in active)
+                if (localCut.Leaves.Contains(brick) && !update.GroupByBrick.ContainsKey(brick))
+                    update.Add(brick, entry);
+            update.Prepare(grids, update.MeshQueue);
+            return update;
+        }
+
         if (activeRequest == request && activeCut != null && activeCoarse == coarse && editedSections.Count != 0)
         {
             // The partition is unchanged. Only the edited leaves and their face neighbors can acquire new interfaces.
@@ -172,8 +239,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
             foreach (var (brick, entry) in active)
                 if (!affected.Contains(brick))
                 {
-                    update.Entries.Add(brick, entry);
-                    update.MeshBytes += (long)entry.Vertices * VertexBytes;
+                    update.Add(brick, entry);
                 }
             update.Prepare(grids, affected);
             return update;
@@ -221,8 +287,7 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
                 continue;
             }
             var mesh = new VolumeMesh(job.Grid.Brick, ++nextMesh);
-            stage.MeshBytes += (long)vertices.Length * VertexBytes;
-            stage.Entries.Add(job.Grid.Brick, new(job.Grid, job.Neighbors, mesh, vertices.Length));
+            stage.Add(job.Grid.Brick, new(job.Grid, job.Neighbors, mesh, vertices.Length));
             if (vertices.Length == 0 || stage.MeshBytes > MeshBytesLimit)
                 continue;
             publish(mesh, vertices);
@@ -258,22 +323,41 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
         {
             var brick = target.Ordered[target.MeshIndex++];
             var grid = grids[brick];
-            if (grid.State == SectionState.Empty)
-            {
-                target.Entries.Add(brick, new(grid, [], new(brick, 0), 0));
-                continue;
-            }
-
-            var neighbors = target.Cut.Neighbors(brick).Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
-            if (active.TryGetValue(brick, out var old) && ReferenceEquals(grid, old.Grid) &&
-                SameNeighbors(neighbors, old.Neighbors))
-            {
-                target.Entries.Add(brick, old);
-                target.MeshBytes += (long)old.Vertices * VertexBytes;
-                continue;
-            }
-            meshing.Add(new(target.Id, grid, neighbors, Task.Run(() => VolumeSeams.Build(grid, neighbors))));
+            ScheduleMesh(target, grid, grid.State == SectionState.Empty ? [] : target.Cut.Neighbors(brick));
         }
+    }
+
+    private void ScheduleLocalMeshes(Stage target)
+    {
+        // Rotate blocked meshes so another group's ready work can take the available worker slots.
+        int visits = Math.Min(MeshScanBudget, target.MeshQueue.Count);
+        while (InFlight < WorkLimit && visits-- > 0)
+        {
+            var brick = target.MeshQueue.Dequeue();
+            var keys = target.NeighborKeys[brick];
+            if (grids.TryGetValue(brick, out var grid) &&
+                (grid.State == SectionState.Empty || keys.All(side => side.All(grids.ContainsKey))))
+                ScheduleMesh(target, grid, keys);
+            else
+                target.MeshQueue.Enqueue(brick);
+        }
+    }
+
+    private void ScheduleMesh(Stage target, VolumeGrid grid, VolumeBrick[][] keys)
+    {
+        var brick = grid.Brick;
+        if (grid.State == SectionState.Empty)
+        {
+            target.Add(brick, new(grid, [], new(brick, 0), 0));
+            return;
+        }
+
+        var neighbors = keys.Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
+        if (active.TryGetValue(brick, out var old) && ReferenceEquals(grid, old.Grid) &&
+            SameNeighbors(neighbors, old.Neighbors))
+            target.Add(brick, old);
+        else
+            meshing.Add(new(target.Id, grid, neighbors, Task.Run(() => VolumeSeams.Build(grid, neighbors))));
     }
 
     private static bool SameNeighbors(VolumeGrid[][] a, VolumeGrid[][] b)
@@ -288,11 +372,32 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
     {
         var old = active;
         active = target.Entries;
+        activeMeshBytes = target.MeshBytes;
+        if (target.Groups == null || target.GroupsCommitted < target.Groups.Length)
+        {
+            ActiveGroups = 1;
+            GroupPublications++;
+        }
+        Finish(target);
+        RefreshDrawList();
+        Retire(old, active);
+        Prune();
+    }
+
+    private void Finish(Stage target)
+    {
         activeCut = target.Cut;
         activeRequest = target.Request;
         activeRevision = target.Revision;
         activeCoarse = target.Coarse;
-        PeakActiveMeshBytes = Math.Max(PeakActiveMeshBytes, target.MeshBytes);
+        Commits++;
+        stage = null;
+        editedSections.Clear();
+    }
+
+    private void RefreshDrawList()
+    {
+        PeakActiveMeshBytes = Math.Max(PeakActiveMeshBytes, activeMeshBytes);
         Span<int> countByLevel = stackalloc int[PeakActiveByLevel.Length];
         countByLevel.Clear();
         foreach (var brick in active.Keys)
@@ -301,17 +406,74 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
             PeakActiveByLevel[level] = Math.Max(PeakActiveByLevel[level], countByLevel[level]);
         DrawList = DrawList with { Volumes = active.Values.Where(entry => entry.Vertices != 0)
             .Select(entry => entry.Mesh).ToArray() };
-        Commits++;
-        stage = null;
-        editedSections.Clear();
-        Retire(old, active);
-        Prune();
+    }
+
+    private void CommitReadyGroups(Stage target, Func<VolumeMesh, bool> uploaded)
+    {
+        if (target.Revision != terrain.EditRevision)
+            return;
+        bool changed = false;
+        foreach (var group in target.Groups!)
+        {
+            if (group.Committed || group.Remaining != 0)
+                continue;
+            long bytes = activeMeshBytes;
+            bool ready = true;
+            foreach (var brick in group.After)
+            {
+                var entry = target.Entries[brick];
+                if ((entry.Vertices != 0 && !uploaded(entry.Mesh)) || !IsCurrent(entry.Grid) ||
+                    !entry.Neighbors.All(side => side.All(IsCurrent)))
+                {
+                    ready = false;
+                    break;
+                }
+                bytes += (long)entry.Vertices * VertexBytes;
+            }
+            if (!ready)
+                continue;
+            foreach (var brick in group.Before)
+                bytes -= (long)active[brick].Vertices * VertexBytes;
+            if (bytes > MeshBytesLimit || active.Count - group.Before.Length + group.After.Length > VolumeCut.MaxBricks)
+                continue;
+
+            // Retire through the renderer's pending queue. The submitted draw list stays valid until its fence.
+            foreach (var brick in group.Before)
+                if (active.Remove(brick, out var entry) && entry.Vertices != 0 &&
+                    (!target.Entries.TryGetValue(brick, out var replacement) || replacement.Mesh != entry.Mesh))
+                    publish(entry.Mesh, []);
+            foreach (var brick in group.After)
+                active.Add(brick, target.Entries[brick]);
+            activeMeshBytes = bytes;
+            group.Committed = true;
+            target.GroupsCommitted++;
+            ActiveGroups++;
+            GroupPublications++;
+            changed = true;
+        }
+        if (target.GroupsCommitted == target.Groups!.Length)
+        {
+            Finish(target);
+            Prune();
+        }
+        else if (changed)
+        {
+            activeCut = new VolumeCut(active.Keys, terrain.Bounds, balanced: true);
+            Prune();
+        }
+        if (changed)
+            RefreshDrawList();
+
+        bool IsCurrent(VolumeGrid snapshot) =>
+            grids.TryGetValue(snapshot.Brick, out var current) && ReferenceEquals(snapshot, current);
     }
 
     private void Cancel()
     {
         if (stage == null)
             return;
+        if (stage.GroupsCommitted != 0)
+            activeRequest = null;
         Retire(stage.Entries, active);
         stage = null;
         Prune();
@@ -330,6 +492,11 @@ internal sealed class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vert
             if (!active.ContainsKey(key) && stage?.Cut.Leaves.Contains(key) != true)
                 grids.Remove(key);
     }
+
+    internal bool ActiveSeamsMatch() => activeCut == null || activeCut.Leaves.SetEquals(active.Keys) &&
+        active.Values.All(entry => entry.Grid.State == SectionState.Empty ||
+            SameNeighbors(entry.Neighbors, activeCut.Neighbors(entry.Grid.Brick)
+                .Select(side => side.Select(brick => active[brick].Grid).ToArray()).ToArray()));
 
     public void Dispose()
     {

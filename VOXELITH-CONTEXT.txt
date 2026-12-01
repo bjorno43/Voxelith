@@ -1,5 +1,5 @@
 VOXELITH — PROJECTOVERDRACHT
-30 november 2026
+1 december 2026
 
 Bron: de leesbare geschiedenis van de Codex-chat “Verken Voxelith-engine
 haalbaarheid” (01a22890-0090-77e2-94a6-d4b3489fd6eb), de werkmap en de
@@ -49,8 +49,9 @@ Branch codex/vertical-sections. Fase 2 eindigde op 623677d. Checkpoint 180192b
 bevat de afsluitreparatie, b51a721 de onafhankelijke sectiestreaming en
 3bbd5b6 de volumetrische LOD en 4689176 mijlpaal A (LOD 0–6). De
 naadcorrectie heeft het aparte checkpoint "Fix volumetric LOD seam triangle
-coverage". Mijlpaal B heeft het checkpoint "Milestone B: unify legacy
-worlds with volumetric LOD".
+coverage". Checkpoint 04de85e bevat mijlpaal B, compatibele volumetrische
+LOD voor legacywerelden. Mijlpaal C staat onder "Milestone C: publish
+volumetric LOD in local transactions".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -144,8 +145,20 @@ en gebruikt echte blootgestelde boven- en ondermaterialen bij grove
 steekproeven. Beide paden gebruiken dezelfde v1-save en het kolompad
 blijft standaard. Zie docs/benchmarks/2026-11-30-legacy-volume/README.md
 voor de vergelijkingsroute, GPU-metingen en grenzen van de visuele
-verificatie. C vergelijkt lokale atomaire wijzigingsgroepen met de
-volledige partitiewisseling uit A en B.
+verificatie.
+
+Mijlpaal C voegt --volume-publication local toe aan LOD 0–6. De standaard
+full houdt de hele partitiewisseling beschikbaar. De planner groepeert
+overlappende vervangers en betrokken grensmeshes. Onafhankelijke groepen
+wisselen zodra hun uploads en actuele revisies zijn gecontroleerd. De
+eerste grove preview blijft één transactie, ook na verre teleports.
+Zie docs/benchmarks/2026-12-01-volume-publication/README.md voor de
+gematchte vluchten en de toewijzing van frametijdpieken per fase.
+De bezettingsaggregatie is ongewijzigd. De Alpine-fixture voor toekomstig
+error-based LOD meet 224 tegenover 3.280 geraakte stralen uit 4.096 en
+rapporteert 22,56 tegenover 33,44 voxels absolute gemiddelde hoogtefout.
+De bronkolommen raken op alle posities. Deze hoogtefout rekent een miss
+als Y=0.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de

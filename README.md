@@ -103,6 +103,8 @@ dotnet run -c Release -- --volume-sight --volume-lod6
 
 Voor Hills, Flat en Alpine blijft kolomstreaming met quadtree-LOD de standaard. Alleen `--vertical-radius` activeert de sectieweergave uit fase 3. Voor de vergelijking tussen beide LOD-paden is er de [compatibiliteitsbenchmark](docs/benchmarks/2026-11-30-legacy-volume/README.md).
 
+Met `--volume-lod6 --volume-publication local` kunnen onafhankelijke meshgroepen afzonderlijk publiceren. `--volume-publication full` selecteert de volledige partitiewisseling en is de standaard. Gebruik `--publication-smoke` voor de regressietest met opzettelijk vertraagde uploads. [Publicatiebenchmark](docs/benchmarks/2026-12-01-volume-publication/README.md)
+
 ## Werelden opslaan
 
 `dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.

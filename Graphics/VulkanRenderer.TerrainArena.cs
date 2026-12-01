@@ -42,6 +42,18 @@ internal sealed unsafe partial class VulkanRenderer
     private uint candidateCount;
     private TerrainFrustum frustum;
     public ulong TerrainArenaBytes => vertexArena.Bytes;
+    public (ulong Holes, ulong Free, ulong LargestFree, int Ranges) MeasureArenaFree()
+    {
+        ulong holes = 0, tail = vertexArena.Bytes - (ulong)arenaEnd * (ulong)sizeof(Vertex);
+        ulong largest = tail;
+        foreach (var range in freeVertices)
+        {
+            ulong bytes = (ulong)range.Count * (ulong)sizeof(Vertex);
+            holes += bytes;
+            largest = Math.Max(largest, bytes);
+        }
+        return (holes, holes + tail, largest, freeVertices.Count);
+    }
     public int VerifiedArenaCopies { get; private set; }
 
     private void CreateTerrainBuffers()

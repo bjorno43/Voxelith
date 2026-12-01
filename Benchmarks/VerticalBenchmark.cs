@@ -23,6 +23,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
 
     private readonly Terrain terrain = new(new VerticalTerrain(seed, tall), retainUnloadedEdits: true);
     private readonly StreamingPump pump = new();
+    private readonly PublicationTrace publicationTrace = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly List<Sample> samples = [];
     private readonly List<double> editsMs = [];
@@ -36,6 +37,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     private long editStarted;
     private long lastFrame;
     private double? settledAt;
+    private double? firstCoverage, firstDetail;
     private double? flightAt;
     private double? finishedAt;
     private Material editMaterial;
@@ -126,7 +128,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
                 throw new InvalidOperationException("The vertical benchmark edit did not apply.");
             volumeLod?.Invalidate(EditCell);
         }
-        pump.Update(eye, streamer, renderer!, trace: false, profile: true, volumeLod);
+        pump.Update(eye, streamer, renderer!, trace: true, profile: true, volumeLod);
     }
 
     private static Vector3 StressEye(float time) => time switch
@@ -142,15 +144,18 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
     {
         var graphics = renderer!;
         long start = Stopwatch.GetTimestamp();
-        var batch = pump.Take(trace: false);
+        var batch = pump.Take(trace: true);
         var phases = batch.Phases;
         var view = Matrix4x4.CreateLookAt(eye, eye + (flightAt.HasValue ? new Vector3(.13f, -.34f, -1) :
             Vector3.Normalize(EditFace - eye)), Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, graphics.AspectRatio, .1f,
             volumeSettings?.FarClip ?? 512f);
         projection.M22 = -projection.M22;
-        if (!graphics.Draw(view * projection, out var timing, volumeLod?.DrawList ?? streamer.DrawList, null, true, ref phases))
+        var cut = volumeLod?.DrawList ?? streamer.DrawList;
+        long drawStart = Stopwatch.GetTimestamp();
+        if (!graphics.Draw(view * projection, out var timing, cut, null, true, ref phases))
             return false;
+        double drawMs = Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds;
 
         bool ready = streamer.IsSettled && graphics.PendingMeshCount == 0 &&
             (volumeLod?.IsSettled(streamer.Focus, streamer.TargetBox) ?? true);
@@ -168,17 +173,22 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         {
             if (phase == "flight")
                 peakFlightTriangles = Math.Max(peakFlightTriangles, graphics.ProfileSubmission.Triangles);
-            if (observedCommits != lod.Commits)
+            if (observedCommits != lod.GroupPublications)
             {
-                observedCommits = lod.Commits;
+                observedCommits = lod.GroupPublications;
                 long presented = Stopwatch.GetTimestamp();
                 foreach (var mesh in lod.DrawList.Volumes!)
                     if (stagedUploads.Remove(mesh.Id, out long uploaded))
                         publicationWaits.Add(Stopwatch.GetElapsedTime(uploaded, presented).TotalMilliseconds);
             }
         }
+        ulong activeBytes = volumeLod == null ? graphics.MeshMemoryBytes : graphics.MeasureSelectedMeshBytes(cut);
+        if (firstCoverage == null && activeBytes > 0) firstCoverage = elapsed;
+        if (firstDetail == null && volumeLod?.ActiveMeshAt(EditSection) is { Brick.Level: 0 }) firstDetail = elapsed;
+        double frameMs = lastFrame == 0 ? 0 : Stopwatch.GetElapsedTime(lastFrame, start).TotalMilliseconds;
+        publicationTrace.Add(phase, elapsed, frameMs, graphics, volumeLod, activeBytes, batch.Workload.Ms, timing, phases, drawMs);
         var storage = terrain.MeasureSectionStorage();
-        samples.Add(new(phase, elapsed, eye, lastFrame == 0 ? 0 : Stopwatch.GetElapsedTime(lastFrame, start).TotalMilliseconds,
+        samples.Add(new(phase, elapsed, eye, frameMs,
             batch.Workload.Ms + timing.UploadMs + timing.RecordAndSubmitMs, timing.PreviousGpuMs,
             terrain.ResidentSections, streamer.TargetCount, streamer.PublishedCount, graphics.MeshCount,
             storage.VoxelPayloadBytes, storage.ResidentKeyValueBytes, graphics.MeshMemoryBytes,
@@ -250,6 +260,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         string run = tall ? "tall" : verify ? "verify" : stress ? "stress" : "standard";
         string prefix = volumeSettings is { } config ? $"volume6-{config.HorizontalDistance}-{config.VerticalDistance}" :
             volumetric ? "volume" : "vertical";
+        if (volumeSettings is { LocalPublication: true }) prefix += "-local";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"{prefix}-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);
@@ -266,7 +277,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius, VolumeSettings = volumeSettings,
             VerticalRadius = verticalRadius, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth,
             graphics.RenderHeight, Renderer = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),
-            InitialLoadSeconds = settledAt, RecoverySeconds = Math.Max(0, finishedAt!.Value - flightAt!.Value - RouteSeconds),
+            FirstCoverageSeconds = firstCoverage, FirstDetailSeconds = firstDetail, InitialLoadSeconds = settledAt,
+            RecoverySeconds = Math.Max(0, finishedAt!.Value - flightAt!.Value - RouteSeconds),
             FlightFrames = flight.Length, FrameP50Ms = Percentile(.5), FrameP95Ms = Percentile(.95),
             FrameP99Ms = Percentile(.99), FrameP999Ms = Percentile(.999), LongestFrameMs = frames[^1],
             MeanMainCpuMs = flight.Average(sample => sample.MainCpuMs),
@@ -291,8 +303,10 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             PeakFlightTriangles = volumeSettings.HasValue ? peakFlightTriangles : (ulong?)null,
             UploadToFirstPresent = volumeSettings.HasValue ? new
             {
-                Samples = waits.Length, P50Ms = WaitPercentile(.5), P95Ms = WaitPercentile(.95), MaxMs = WaitPercentile(1)
+                Samples = waits.Length, P50Ms = WaitPercentile(.5), P95Ms = WaitPercentile(.95),
+                P99Ms = WaitPercentile(.99), MaxMs = WaitPercentile(1)
             } : null,
+            Publication = publicationTrace.Save(path, volumeLod),
             FlightFramesOutsideActiveCoverage = volumetric ? flight.Count(sample => !sample.CameraCovered) : (int?)null,
             FlightMsOutsideActiveCoverage = volumetric ? flight.Where(sample => !sample.CameraCovered)
                 .Sum(sample => sample.FrameMs) : (double?)null,

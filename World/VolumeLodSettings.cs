@@ -1,6 +1,7 @@
 namespace Voxelith.World;
 
-internal readonly record struct VolumeLodSettings(int HorizontalDistance, int VerticalDistance, int Workers)
+internal readonly record struct VolumeLodSettings(int HorizontalDistance, int VerticalDistance, int Workers,
+    bool LocalPublication = false)
 {
     public const int DefaultHorizontal = 2048;
     public const int DefaultVertical = 512;

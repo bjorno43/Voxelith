@@ -10,7 +10,7 @@ using Voxelith.World;
 namespace Voxelith.Benchmarks;
 
 internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool volumetric, int horizontalRadius,
-    int verticalRadius, bool verify)
+    int verticalRadius, bool verify, bool localPublication)
 {
     private const float LegSeconds = 3;
     private const int HorizontalDistance = 2048;
@@ -18,6 +18,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private static readonly Vector3 FlightHeading = Vector3.Normalize(new(.18f, -.11f, -1));
     private readonly Terrain terrain = new(DemoWorlds.Generators.Create(new(seed, generator, 1)), retainUnloadedEdits: true);
     private readonly StreamingPump pump = new();
+    private readonly PublicationTrace publicationTrace = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly List<Sample> samples = [];
     private readonly List<double> editsMs = [];
@@ -35,6 +36,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private Geometry? editMesh;
     private long editStarted, lastFrame;
     private double? settledAt, firstCoverage, flightAt, finishedAt;
+    private double? firstDetail;
 
     private readonly record struct Geometry(ChunkCoord Column, int Level, long VolumeId = 0)
     {
@@ -50,7 +52,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private long uploads;
 
     public static int Run(int seed, string generator, bool volumetric, int horizontalRadius, int verticalRadius,
-        bool verify = false) => new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify).Execute();
+        bool verify = false, bool localPublication = false) =>
+        new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify, localPublication).Execute();
 
     private int Execute()
     {
@@ -77,7 +80,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         using var oldLod = volumetric ? null : new LodStreamer(terrain, PublishColumnLod, incremental: true, batched: true);
         using var oldNear = volumetric ? null : new TerrainStreamer(terrain, PublishColumn, oldLod!.Invalidate,
             incremental: true, batched: true);
-        using var newLod = volumetric ? new VolumeLodStreamer(terrain, PublishVolume, Coverage) : null;
+        using var newLod = volumetric ? new VolumeLodStreamer(terrain, PublishVolume,
+            Coverage with { LocalPublication = localPublication }) : null;
         using var newNear = volumetric ? new SectionStreamer(terrain, null) : null;
         oldNear?.SetDetailRadius(horizontalRadius);
         newNear?.SetRadii(horizontalRadius, verticalRadius);
@@ -148,16 +152,16 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         }
 
         if (sections != null)
-            pump.Update(eye, sections, renderer!, trace: false, profile: true, volumeLod);
+            pump.Update(eye, sections, renderer!, trace: true, profile: true, volumeLod);
         else
-            pump.Update(eye, columns!, columnLod!, renderer!, trace: false, profile: true);
+            pump.Update(eye, columns!, columnLod!, renderer!, trace: true, profile: true);
     }
 
     private bool Render()
     {
         var graphics = renderer!;
         long began = Stopwatch.GetTimestamp();
-        var frame = pump.Take(trace: false);
+        var frame = pump.Take(trace: true);
         var phases = frame.Phases;
         columnLod?.RefreshCut(ref phases);
         var cut = volumeLod?.DrawList ?? columnLod!.DrawList;
@@ -165,8 +169,10 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, graphics.AspectRatio, .1f, Coverage.FarClip);
         projection.M22 = -projection.M22;
         var matrix = Matrix4x4.CreateLookAt(eye, eye + direction, Vector3.UnitY) * projection;
+        long drawStart = Stopwatch.GetTimestamp();
         if (!graphics.Draw(matrix, out var timing, cut, null, true, ref phases))
             return false;
+        double drawMs = Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds;
 
         Span<int> active = stackalloc int[7], resident = stackalloc int[7];
         active.Clear();
@@ -214,7 +220,9 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         string phase = flightAt is double launch ? elapsed - launch < 3 * LegSeconds ? "flight" : "recover" :
             settledAt.HasValue ? "edits" : "load";
         var storage = terrain.MeasureSectionStorage();
-        samples.Add(new(phase, elapsed, eye, lastFrame == 0 ? 0 : Stopwatch.GetElapsedTime(lastFrame, began).TotalMilliseconds,
+        double frameMs = lastFrame == 0 ? 0 : Stopwatch.GetElapsedTime(lastFrame, began).TotalMilliseconds;
+        publicationTrace.Add(phase, elapsed, frameMs, graphics, volumeLod, meshBytes, frame.Workload.Ms, timing, phases, drawMs);
+        samples.Add(new(phase, elapsed, eye, frameMs,
             frame.Workload.Ms + timing.UploadMs + timing.RecordAndSubmitMs, timing.PreviousGpuMs, activeCount, residentCount,
             storage.VoxelPayloadBytes, volumeLod?.GridPayload ?? 0, meshBytes, graphics.MeshMemoryBytes - meshBytes,
             graphics.TerrainArenaBytes, graphics.ProfileSubmission.Triangles, sections?.Loaded ?? columns!.Loaded,
@@ -222,6 +230,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         lastFrame = began;
         if (meshBytes != 0 && firstCoverage == null)
             firstCoverage = elapsed;
+        if (volumeLod?.ActiveMeshAt(SectionCoord.FromCell(editCell)) is { Brick.Level: 0 } && firstDetail == null)
+            firstDetail = elapsed;
         bool ready = graphics.PendingMeshCount == 0 && (sections != null ?
             sections.IsSettled && volumeLod!.IsSettled(sections.Focus, sections.TargetBox) :
             columns!.IsSettled && columnLod!.IsSettled);
@@ -296,7 +306,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
 
     private void Save(VulkanRenderer graphics)
     {
-        string mode = volumetric ? "volume" : "legacy";
+        string mode = volumetric ? localPublication ? "volume-local" : "volume" : "legacy";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"compat-{generator}-{mode}-{(verify ? "verify-" : "")}{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);
@@ -311,7 +321,8 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
             VerticalDetailRadius = volumetric ? verticalRadius : (int?)null, terrain.Bounds,
             graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth, graphics.RenderHeight,
             Culling = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),
-            EditCell = editCell, EditToPresentMs = editsMs, FirstCoverageSeconds = firstCoverage, InitialLoadSeconds = settledAt,
+            EditCell = editCell, EditToPresentMs = editsMs, FirstCoverageSeconds = firstCoverage,
+            FirstDetailSeconds = firstDetail, InitialLoadSeconds = settledAt,
             RecoverySeconds = Math.Max(0, finishedAt!.Value - flightAt!.Value - 3 * LegSeconds),
             FlightFrames = flight.Length, P50Ms = Pct(frameMs, .5), P95Ms = Pct(frameMs, .95),
             P99Ms = Pct(frameMs, .99), P999Ms = Pct(frameMs, .999), LongestMs = frameMs[^1],
@@ -328,6 +339,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
             FlightGridsPerSecond = (flight[^1].Grids - flight[0].Grids) / (3 * LegSeconds),
             FlightUploadsPerSecond = (flight[^1].Uploads - flight[0].Uploads) / (3 * LegSeconds),
             PublicationSamples = waits.Length, UploadToPresentP50Ms = Pct(waits, .5), UploadToPresentP95Ms = Pct(waits, .95),
+            UploadToPresentP99Ms = Pct(waits, .99), Publication = publicationTrace.Save(path, volumeLod),
             PeakBalanceAddedBricks = volumeLod?.PeakBalanceAddedBricks, BudgetFallbacks = volumeLod?.BudgetFallbacks,
             graphics.VerifiedCandidates, graphics.VerifiedArenaCopies
         };

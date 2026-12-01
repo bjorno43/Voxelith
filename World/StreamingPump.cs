@@ -33,10 +33,8 @@ internal sealed class StreamingPump
         nearUpdates += near.Tick(eye, ref phases, available);
         if (volumeLod != null)
         {
-            var lodStart = phases.Start();
             volumeLod.Tick(near.Focus, near.TargetBox, renderer.PendingMeshCount,
-                Math.Max(0, PendingLimit - renderer.PendingMeshCount));
-            phases.LodSchedule.End(lodStart);
+                Math.Max(0, PendingLimit - renderer.PendingMeshCount), renderer.HasVolumeMesh, ref phases);
         }
         workload.End(start);
     }

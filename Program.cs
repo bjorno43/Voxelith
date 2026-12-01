@@ -15,6 +15,8 @@ if (args is ["--vertical-smoke"])
     return VerticalSmoke.Run();
 if (args is ["--volume-smoke"])
     return VolumeSmoke.Run();
+if (args is ["--publication-smoke"])
+    return VolumePublicationSmoke.Run();
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])
@@ -49,6 +51,19 @@ if (verticalArgument >= 0)
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
+bool localPublication = false;
+int publicationArgument = Array.IndexOf(args, "--volume-publication");
+if (publicationArgument >= 0)
+{
+    if (publicationArgument + 1 >= args.Length || args[publicationArgument + 1] is not ("full" or "local"))
+    {
+        Console.Error.WriteLine("--volume-publication expects full or local.");
+        return 2;
+    }
+    localPublication = args[publicationArgument + 1] == "local";
+    args = [.. args[..publicationArgument], .. args[(publicationArgument + 2)..]];
+    volumeOptIn = Array.IndexOf(args, "--volume-lod6");
+}
 bool hasVolumeOptions = args.Any(arg => arg is "--lod-horizontal" or "--lod-vertical" or "--volume-jobs");
 if (volumeOptIn < 0 && hasVolumeOptions)
 {
@@ -65,7 +80,7 @@ if (volumeOptIn >= 0)
             VolumeLodSettings.DefaultVertical, out int vertical) ||
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
-    volumeSettings = new(horizontal, vertical, jobs);
+    volumeSettings = new(horizontal, vertical, jobs, localPublication);
 }
 if (args is ["--volume-sight"])
 {
@@ -79,12 +94,19 @@ if (args is ["--volume-sight"])
 if (args is ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "volume"] or
     ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "volume", "verify"])
 {
-    if (detailRadius > SectionStreamer.MaxHorizontalRadius || volumeSettings.HasValue)
+    if (detailRadius > SectionStreamer.MaxHorizontalRadius || volumeSettings.HasValue ||
+        (publicationArgument >= 0 && args[2] != "volume"))
     {
         Console.Error.WriteLine("The comparison benchmark uses fixed LOD distances and a supported detail radius.");
         return 2;
     }
-    return LegacyVolumeBenchmark.Run(seed, args[1], args[2] == "volume", detailRadius, verticalRadius, args.Length == 4);
+    return LegacyVolumeBenchmark.Run(seed, args[1], args[2] == "volume", detailRadius, verticalRadius,
+        args.Length == 4, localPublication);
+}
+if (publicationArgument >= 0 && !volumeSettings.HasValue)
+{
+    Console.Error.WriteLine("--volume-publication requires --volume-lod6 or the volumetric compatibility benchmark.");
+    return 2;
 }
 if (args is ["--vertical-benchmark" or "--volume-benchmark"] or
     ["--vertical-benchmark" or "--volume-benchmark", "tall" or "verify"] or ["--volume-benchmark", "stress"])
@@ -164,7 +186,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
-    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>]");
+    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local]");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;

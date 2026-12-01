@@ -6,11 +6,11 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Mijlpaal B. Hills, Flat en Alpine ondersteunen `--volume-lod6` met exacte verticale wereldgrenzen en 2:1-cellen binnen en tussen bricks. [Ontwerp](docs/volumetric-lod.md#mijlpaal-b--hills-flat-en-alpine) |
-| Verificatie | De fase 4-naadcorrectie is handmatig geaccepteerd. Voor B vergelijken regressies detailvoxels en zichtbare vlakken, rasteren ze de driehoeken op gemengde naden en openen ze gewijzigde v1-saves via beide paden. [Meetmatrix](docs/benchmarks/2026-11-30-legacy-volume/README.md) |
+| Laatste mijlpaal | Mijlpaal C. Volumetrische LOD 0–6 kan onafhankelijke meshgroepen atomair publiceren met `--volume-publication local`. De volledige partitiewisseling blijft standaard. [Ontwerp](docs/volumetric-lod.md#mijlpaal-c--transactionele-meshpublicatie) |
+| Verificatie | `--publication-smoke` houdt uploads tegen, controleert actuele grensmeshes in tussenpartities en test revisies, verfijning, coarsening en omkeren. De fase 4-naadcorrectie is handmatig geaccepteerd. [Meetmatrix](docs/benchmarks/2026-12-01-volume-publication/README.md) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Hills, Flat en Alpine gebruiken v1 en standaard kolomstreaming met quadtree-LOD. `vertical` gebruikt v2 en standaard volumetrische LOD 0–3. |
 | Huidige grenzen | Het zichtvolume is lokaal begrensd. Na een teleport naar een verre bestemming kan de eerste grove publicatie op zich laten wachten. De grove selectie gebruikt vaste afstandsdrempels. |
-| Volgende mijlpaal | C. Onderzoek transactionele publicatie per lokale wijzigingsgroep met dezelfde dekking, grensvlakken en revisiecontrole. Vergelijk eerste bruikbare dekking en volledig herstel op identieke routes met de volledige partitiewisseling. |
+| Open vervolg | De Alpenfixture biedt een referentie voor error-based LOD tegenover de originele voxels. De synchrone LOD-planning is een afzonderlijk aanknopingspunt voor de grootste frametijduitschieters. |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 

@@ -220,6 +220,7 @@ internal static class LegacyVolumeSmoke
         var old = LodMesher.Downsample(world, tile, []);
         var grid = Build(world, new VolumeBrick(tile, 0));
         int legacyCovered = 0, volumeCovered = 0, maxDelta = 0;
+        int sourceCovered = 0, legacyAbsoluteError = 0, volumeAbsoluteError = 0;
         var materials = new SortedSet<Material>();
         for (int z = 8; z < tile.ChunkSpan * Terrain.ChunkSize; z += 16)
         for (int x = 8; x < tile.ChunkSpan * Terrain.ChunkSize; x += 16)
@@ -247,10 +248,22 @@ internal static class LegacyVolumeSmoke
             }
             Require(volumeY <= world.Bounds.MaxYExclusive, "The coarse silhouette exceeds the world ceiling.");
             maxDelta = Math.Max(maxDelta, Math.Abs(legacyY - volumeY));
+            if (generator == "alpine")
+            {
+                var legacy = (LegacySectionGenerator)world.SectionGenerator;
+                ulong solid = legacy.SampleColumn(tile.Origin.X + x, tile.Origin.Z + z).Solid;
+                int sourceY = solid == 0 ? 0 : BitOperations.Log2(solid) + 1;
+                if (solid != 0) sourceCovered++;
+                legacyAbsoluteError += Math.Abs(legacyY - sourceY);
+                volumeAbsoluteError += Math.Abs(volumeY - sourceY);
+            }
         }
         Require(volumeCovered > 0 && (generator != "flat" || materials.SetEquals([DemoMaterials.Grass])),
             $"LOD 6 lost all {generator} terrain or changed the visible Flat material.");
         Console.WriteLine($"LOD 6 {generator} profile: legacy/volume {legacyCovered}/{volumeCovered} of 4096 rays, max Y delta {maxDelta}, volume top materials {string.Join(',', materials)}.");
+        if (generator == "alpine")
+            Console.WriteLine(FormattableString.Invariant(
+                $"Alpine full-resolution profile: {sourceCovered}/4096 hits. Legacy/volume mean absolute top-height error {legacyAbsoluteError / 4096d:F2}/{volumeAbsoluteError / 4096d:F2} voxels; a miss uses Y=0."));
     }
 
     private static void VerifySave(string generator)

@@ -124,3 +124,17 @@ Bij `[0,48)` bevat een verre brick een laag kubussen van 32 voxels en een laag v
 De bestaande generatoradapter levert dezelfde detailvoxels, inclusief Alpine-bomen en grotten. Bij grove steekproeven in legacywerelden haalt de adapter blootgestelde boven- en ondermaterialen tussen steekproefpunten uit het kolommasker. De bezetting blijft benaderd. Dit behoudt bijvoorbeeld de graslaag van Flat op afstand, ook als geen enkel vast steekproefpunt op de grasvoxel valt. Grove silhouetten verschillen door de bezettingsdrempel, de uitlijning en de celgrootte.
 
 Hills, Flat en Alpine gebruiken dezelfde v1-save met of zonder de opt-in. `vertical` gebruikt v2. De volledige atomaire partitiewisseling en de budgetten van A gelden ook voor B. De [compatibiliteitsbenchmark](benchmarks/2026-11-30-legacy-volume/README.md) bevat de gematchte metingen, automatische visuele controles en de resterende afwijkingen.
+
+## Mijlpaal C – Transactionele meshpublicatie
+
+De volumetrische LOD 0–6 biedt `--volume-publication local` als opt-in. De standaard `full` houdt de volledige partitiewisseling als referentie. Beide modi gebruiken dezelfde generator, aggregatie, mesher, gewenste selectie en budgetgrenzen.
+
+De lokale planner verbindt oude en nieuwe bricks die hetzelfde volume bedekken. Een verwijderde, toegevoegde of gewijzigde brick wordt ook gekoppeld aan de eigenaars van zijn zes relevante grensvlakken. Gedeelde grensmeshes voegen componenten samen. Een component bevat daardoor alle verdwijnende volumes, vervangers, behouden maar gewijzigde grensmeshes en voltooide lege resultaten die samen moeten wisselen. Onafhankelijke componenten kunnen in een andere volgorde klaar zijn. Het werk begint zo dicht mogelijk bij de camera.
+
+Een transactie controleert de editrevisie, de actuele gridreferenties van de eigen bricks en hun meshburen en de uploadstatus per niet-lege mesh. Tot dat moment blijven de oude meshes actief. Na publicatie gebruikt de renderer de nieuwe tekenlijst. Afgevoerde arena-allocaties worden via het bestaande fencepad vrijgegeven. Een geannuleerde selectie behoudt reeds gepubliceerde componenten. Latere plannen vertrekken dan vanaf die gemengde, actuele partitie. De dekking van gedeelde roots blijft tijdens de wissel intact.
+
+De eerste grove partitie en een grove dekking na een verre teleport wisselen als geheel. De planner kan een volledige wisseling gebruiken als tussenstappen de bestaande brick- of meshgrens zouden overschrijden. Aaneengesloten veranderingen met gedeelde grensmeshes kunnen één grote component vormen. De [gematchte publicatiemeting](benchmarks/2026-12-01-volume-publication/README.md) beschrijft de invloed hiervan.
+
+### Alpine als fixture voor error-based LOD
+
+Dezelfde LOD 6-tegel met seed 1337 en index `(-1, 0)` geeft 224 geraakte neerwaartse stralen op het kolompad en 3.280 op het volumepad. De 4.096 monsters liggen op offsets 8, 24, …, 1.016 langs X en Z. De oorspronkelijke voxelkolommen geven 4.096 hits. Met Y=0 bij een miss is de gemiddelde absolute hoogteafwijking 22,56 voxels voor het kolompad en 33,44 voor het volumepad. Meer dekking gaat in deze fixture samen met grotere hoogteafwijking. `--volume-smoke` rapporteert beide grootheden. Grotten, overhangen en materiaalafwijkingen vergen ook andere stralen en aanvullende criteria.

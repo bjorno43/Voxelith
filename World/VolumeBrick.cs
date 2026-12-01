@@ -68,6 +68,18 @@ internal sealed class VolumeCut
         BalanceAddedBricks = leaves.Count - unbalancedCount;
     }
 
+    public VolumeCut(IEnumerable<VolumeBrick> selection, WorldBounds bounds, bool balanced)
+    {
+        this.bounds = bounds;
+        this.balanced = balanced;
+        rootLevel = balanced ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel;
+        leaves.UnionWith(selection);
+        foreach (var brick in leaves)
+            for (int level = brick.Level + 1; level <= rootLevel; level++)
+                if (!branches.Add(VolumeBrick.At(brick.First, level)))
+                    break;
+    }
+
     private static int SectionsForDistance(int distance) =>
         (distance + Terrain.ChunkSize - 1) / Terrain.ChunkSize + 1;
 
