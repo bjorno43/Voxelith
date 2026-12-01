@@ -50,11 +50,7 @@ internal sealed record MaterialWorldSave(int SchemaVersion, WorldDefinition Worl
     {
         if (terrain.Bounds != new WorldBounds(MinY, MaxYExclusive))
             throw new InvalidDataException("The v3 save bounds differ from the generator.");
-        // Build and check the whole restore before modifying the interactive (currently byte-based) terrain.
-        var handles = MaterialKeys.Select(materials.HandleOf).ToArray();
-        var sections = Sections.Select(s => new SectionEdits(s.X, s.Y, s.Z, s.Voxels.Select(v =>
-            new SectionVoxelEdit(v.Index, materials.InteractiveMaterial(handles[v.KeyIndex]))).ToArray())).ToArray();
-        terrain.RestoreEdits(sections);
+        terrain.RestoreMaterialEdits(ResolveEdits(materials).ToArray());
     }
 
     internal void Validate()

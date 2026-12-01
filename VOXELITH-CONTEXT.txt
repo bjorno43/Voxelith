@@ -19,17 +19,27 @@ docs/benchmarks/2026-12-01-material-storage/README.md.
 336 secties, 561.152 -> 134.948 bytes arraypayload en dezelfde 120.318
 vertices. Een workerbuffer gaf lagere meshkosten dan voortdurend decoderen.
 Het goedgekeurde ontwerp en de meetgegevens zijn vastgelegd in 2de965b.
-M1 is afgerond. Zie docs/saveformaat-v3.md voor het schema en de verificatie.
+M1 is afgerond in checkpoint 869c396. Zie docs/saveformaat-v3.md voor het schema en de verificatie.
 Het register gebruikt blijvende sleutels en deterministische uint-handles.
 --convert-save <bron> <nieuw-bestand> verifieert de v3-kopie voor publicatie.
 Onbekende legacy-ID's vragen een expliciete --legacy-material-map. Alleen
-de historische set komt in de interactieve byte-opslag. Een v3-kopie met
+de historische set komt in de interactieve renderer. Een v3-kopie met
 ondersteunde edits blijft v3 bij autosave. Ontbrekende sleutels blijven
 afzonderlijk identificeerbaar bij een offline roundtrip en herinstallatie.
 --material-save-smoke test tot 70.000 extra definities en schijfroundtrips.
 --save-smoke test ook een echte processtop tijdens conversie. De bestaande
 Vulkan-zichtproef reproduceerde 58 axiale en 178 diagonale treffers.
-M2 (sectiepaletten en workerbuffers) en M3 (LOD en GPU) staan nog open.
+M2 is afgerond. World/SectionData.cs bewaart lege en homogene secties inline,
+gemengde secties in 1–12 bits met uint-palet, en vanaf 2.560 materialen
+in een dichte uint-array. Workers delen snapshots en vertalen de centrale
+sectie en zes buurvlakken naar byte- of ushort-tokens. Brede materialen
+zijn getest via de CPU-mesher en een v3-schijfroundtrip. Op de 336 vaste
+secties is de besparing 76,0% met dezelfde 120.318 vertices. Vergelijk
+voor de vier routes ook metadata, workergeheugen en edit-to-present.
+Meetmatrix, beperkingen en reproductie staan in
+docs/benchmarks/2026-12-01-section-palettes/README.md.
+M3 staat open voor grove LOD-materiaalstemming, brede GPU-slots en een
+echte drawbenchmark. De interactieve materiaalgrens blijft handle 0–8.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

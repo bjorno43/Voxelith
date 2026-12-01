@@ -1,0 +1,50 @@
+Release net10.0, Windows x64, 2026-12-01
+
+--alpine-smoke
+Alpine smoke passed: rock heights 1..58, 52 tunnel roof samples across seams, 854 overhang samples, 92 branch samples; tunnel LOD mask 6, leaf LOD mask 6; deterministic detail and LOD meshes, save round-trip.
+
+--async-volume-smoke
+Publication smoke passed: independent groups, paired seams, edits, reversal and distant teleport.
+
+--incremental-volume-smoke
+Incremental volume smoke passed: 216 signed, shallow and tall snapshots with exact leaves and face order.
+Publication smoke passed: independent groups, paired seams, edits, reversal and distant teleport.
+
+--material-save-smoke
+M1 passed: immutable 32-bit ranks up to 70008, missing/reinstalled keys, v1/v2 migration, v3 disk roundtrips, interactive/autosave guards and invalid files.
+
+--planner-smoke
+Planner smoke passed: 140 reference comparisons, retained revisions, settled cuts and meshes after a boundary edit.
+
+--publication-smoke
+Publication smoke passed: independent groups, paired seams, edits, reversal and distant teleport.
+
+--save-smoke
+Save smoke test passed: independent processes, both generators, cross-chunk edits, failed write and abrupt interruption.
+
+--section-palette-smoke
+M2 passed: all 4096 cardinalities, COW edits, six face oracles, halo-only token promotion, concurrent snapshots, signed unload/reload and wide v3 disk recovery.
+
+--section-smoke
+Section smoke passed: signed addresses, sparse states, legacy reference coverage and stale mesh rejection.
+
+--vertical-smoke
+Vertical smoke passed: deterministic terrain, signed bounds, hysteresis, fast XYZ travel, unknown faces, stale work, vertical seam edits, residency limits and v2 save recovery.
+
+--volume-smoke
+Volume smoke passed: triangle coverage on six LOD seams, signed bounds, atomic coverage, reversals and teleports, stale work, and v2 seam edits.
+
+--smoke
+VK_LAYER_KHRONOS_validation instance + device, sync enabled, 0 validation warnings/errors or VUIDs.
+Detail window smoke test passed: 1x1, 37x37, 5x5 and 7x7 at the same negative world position (3,1 s).
+Meshing smoke test passed: cubic LOD grids, cave ceilings, surface-aware materials, edit determinism and cross-chunk coverage.
+Smoke test passed: terrain and profiler presented, boundary voxel removed and placed, framebuffer resized.
+
+--stream-smoke
+VK_LAYER_KHRONOS_validation instance + device, sync enabled, 0 validation warnings/errors or VUIDs.
+Streaming smoke test passed: signed chunk borders, overlapping edits, unload and reload. Frames: 138, peak resident: 49, peak jobs: 4, peak uploads/frame: 3.
+
+--volume-sight
+VK_LAYER_KHRONOS_validation instance + device, sync enabled, 0 validation warnings/errors or VUIDs.
+GPU depth, axial: 58 visible LOD 6 pixels at 2056–2096 horizontal voxels. Pixel (502,295) at 2067.4 voxels; world (102.3,63.9,-2065.4).
+GPU depth, diagonal: 178 visible LOD 6 pixels at 2056–2096 horizontal voxels. Pixel (551,273) at 2056.2 voxels; world (-1212.7,171.0,-1660.6).

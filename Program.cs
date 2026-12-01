@@ -27,6 +27,8 @@ if (args is ["--convert-save", ..])
         return 1;
     }
 }
+if (args is ["--section-palette-study"])
+    return SectionPaletteStudy.Run();
 if (args is ["--material-storage-study"])
     return MaterialStorageStudy.Run(seed);
 if (args is ["--volume-gain-study", var gainWorld] && gainWorld is "flat" or "hills" or "alpine" or "vertical")
@@ -35,6 +37,8 @@ if (args is ["--volume-quality-study", var studyWorld, var studyMode, .. var stu
     return VolumeQualityStudy.Run(seed, studyWorld, studyMode, studyOptions);
 if (args is ["--vulkan-lifetime-smoke"])
     return VulkanLifetimeSmoke.Run();
+if (args is ["--section-palette-smoke"])
+    return SectionPaletteSmoke.Run();
 if (args is ["--section-smoke"])
     return SectionSmoke.Run();
 if (args is ["--vertical-smoke"])

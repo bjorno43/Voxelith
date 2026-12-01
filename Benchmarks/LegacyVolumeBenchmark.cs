@@ -60,6 +60,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
 
     private int Execute()
     {
+        SectionWorkStudy.Begin();
         // A shared, immutable edit fixture for the two render paths. The XZ coordinate lies on a chunk corner.
         for (int y = terrain.Bounds.MaxYExclusive - 1; y >= 0; y--)
         {
@@ -326,6 +327,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         double Pct(double[] values, double percentile) => values[(int)Math.Ceiling(values.Length * percentile) - 1];
         var summary = new
         {
+            SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
             Route = "legacy-volume-match-v1", Generator = generator, Seed = seed, Mode = mode, Verify = verify,
             HorizontalDistance, Coverage.VerticalDistance, Coverage.FarClip, HorizontalDetailRadius = horizontalRadius,
             VerticalDetailRadius = volumetric ? verticalRadius : (int?)null, terrain.Bounds,

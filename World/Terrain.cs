@@ -26,7 +26,7 @@ internal sealed class Terrain
     public int WorldHeight => Bounds.MaxYExclusive - Bounds.MinY;
     private readonly Dictionary<SectionCoord, SectionData> sections = [];
     private readonly HashSet<ChunkCoord> columns = [];
-    private readonly Dictionary<ChunkCoord, Dictionary<int, Dictionary<int, Material>>> edits = [];
+    private readonly Dictionary<ChunkCoord, Dictionary<int, Dictionary<int, MaterialHandle>>> edits = [];
     private readonly ISectionGenerator generator;
     private readonly bool retainUnloadedEdits;
     private readonly MaterialRegistry? sessionMaterials;
@@ -61,13 +61,19 @@ internal sealed class Terrain
     public SectionStorageMetrics MeasureSectionStorage()
     {
         int empty = 0, uniform = 0, mixed = 0;
+        long payload = 0, arrays = 0, padding = 0;
         foreach (var section in sections.Values)
         {
             switch (section.State)
             {
                 case SectionState.Empty: empty++; break;
                 case SectionState.Uniform: uniform++; break;
-                case SectionState.Mixed: mixed++; break;
+                case SectionState.Mixed:
+                    mixed++;
+                    payload += section.PayloadBytes;
+                    arrays += section.ArrayCount;
+                    padding += section.ArrayPadding;
+                    break;
             }
         }
 
@@ -75,7 +81,9 @@ internal sealed class Terrain
         // backing-array headers, unused capacity, and worker snapshots.
         long entries = (long)sections.Count * (Unsafe.SizeOf<SectionCoord>() + Unsafe.SizeOf<SectionData>()) +
             (long)columns.Count * Unsafe.SizeOf<ChunkCoord>();
-        return new(empty, uniform, mixed, (long)mixed * SectionData.Volume, entries);
+        if (Voxelith.Benchmarks.SectionWorkStudy.Enabled)
+            Voxelith.Benchmarks.SectionWorkStudy.Resident(sections.EnsureCapacity(0), columns.EnsureCapacity(0), payload, arrays, padding);
+        return new(empty, uniform, mixed, payload, entries);
     }
 
     public bool Unload(ChunkCoord coord)
@@ -104,8 +112,13 @@ internal sealed class Terrain
         return result;
     }
 
-    public SectionData GenerateSection(SectionCoord coord) =>
-        IntersectsWorld(coord) ? generator.GenerateSection(coord) : SectionData.Empty;
+    public SectionData GenerateSection(SectionCoord coord)
+    {
+        using var sample = Voxelith.Benchmarks.SectionWorkStudy.Measure(Voxelith.Benchmarks.SectionWorkStudy.Phase.Generate);
+        var generated = IntersectsWorld(coord) ? generator.GenerateSection(coord) : SectionData.Empty;
+        if (sessionMaterials != null) generated.ValidateInteractive(sessionMaterials);
+        return generated;
+    }
 
     public void Load(ChunkCoord coord, SectionData[] generated)
     {
@@ -120,22 +133,25 @@ internal sealed class Terrain
     {
         if (!IntersectsWorld(coord) || generated.State == SectionState.Unknown)
             throw new ArgumentException("Expected generated data for a section inside the world.", nameof(generated));
+        if (sessionMaterials != null) generated.ValidateInteractive(sessionMaterials);
         sections.Add(coord, ApplySectionEdits(generated, CopyEditsInSection(coord)));
     }
 
-    private IReadOnlyDictionary<int, Material>? CopyEditsInSection(SectionCoord coord) =>
+    private IReadOnlyDictionary<int, MaterialHandle>? CopyEditsInSection(SectionCoord coord) =>
         edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes) ? changes : null;
 
-    internal static SectionData ApplySectionEdits(SectionData generated, IReadOnlyDictionary<int, Material>? changes)
+    internal static SectionData ApplySectionEdits(SectionData generated, IReadOnlyDictionary<int, MaterialHandle>? changes)
     {
-        if (changes is { Count: > 0 })
+        if (changes is { Count: 1 })
+            foreach (var (index, handle) in changes) return generated.WithEdit(index, handle);
+        if (changes is { Count: > 1 })
         {
-            var copy = new Material[SectionData.Volume];
+            var copy = new uint[SectionData.Volume];
             for (int i = 0; i < copy.Length; i++)
                 copy[i] = generated.Get(i);
             foreach (var (index, material) in changes)
                 copy[index] = material;
-            generated = SectionData.TakeOwnership(copy);
+            generated = SectionData.Pack(copy);
         }
         return generated;
     }
@@ -161,7 +177,7 @@ internal sealed class Terrain
         }
         return result;
 
-        void CopyColumn(ChunkCoord column, Dictionary<int, Dictionary<int, Material>> vertical)
+        void CopyColumn(ChunkCoord column, Dictionary<int, Dictionary<int, MaterialHandle>> vertical)
         {
             foreach (var (y, changes) in vertical)
             {
@@ -169,7 +185,7 @@ internal sealed class Terrain
                     continue;
                 var origin = new SectionCoord(column.X, y, column.Z).Origin;
                 foreach (var (index, material) in changes)
-                    result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), material);
+                    result.Add(origin + new Cell(index & 15, index >> 8, (index >> 4) & 15), checked((Material)material));
             }
         }
     }
@@ -197,7 +213,7 @@ internal sealed class Terrain
 
     public Vertex[] BuildMesh(ChunkCoord coord) => DetailColumnMesh.Build(Snapshot(coord), Bounds.FirstSectionY);
 
-    public bool TryGet(Cell cell, out Material material)
+    public bool TryGetHandle(Cell cell, out MaterialHandle material)
     {
         material = VoxelMaterial.Air;
         if (!Bounds.Contains(cell.Y))
@@ -208,24 +224,30 @@ internal sealed class Terrain
         return true;
     }
 
+    public bool TryGet(Cell cell, out Material material)
+    {
+        bool known = TryGetHandle(cell, out var handle);
+        material = checked((Material)handle);
+        return known;
+    }
+
     public Material Get(Cell cell) => TryGet(cell, out var material) ? material : VoxelMaterial.Air;
 
     public int SetSection(Cell cell, MaterialHandle handle, Span<SectionCoord> affected)
     {
-        // Standalone byte fixtures can exercise arbitrary surface IDs. Saved sessions enforce their registry.
-        Material material = sessionMaterials?.InteractiveMaterial(handle) ?? checked((Material)handle);
+        sessionMaterials?.InteractiveMaterial(handle);
         var coord = SectionCoord.FromCell(cell);
         if (!Bounds.Contains(cell.Y) || !sections.TryGetValue(coord, out var data))
             return 0;
         int index = SectionCoord.Index(cell);
-        if (data.Get(index) == material)
+        if (data.Get(index) == handle)
             return 0;
         if (retainUnloadedEdits)
         {
-            RememberEdit(coord, cell, index, material);
+            RememberEdit(coord, cell, index, handle);
             EditRevision++;
         }
-        sections[coord] = data.WithEdit(index, material);
+        sections[coord] = data.WithEdit(index, handle);
 
         affected[0] = coord;
         int count = 1;
@@ -282,14 +304,24 @@ internal sealed class Terrain
         return snapshot.ToArray();
     }
 
-    private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<int, Dictionary<int, Material>> changes) =>
+    private static ChunkEdits CopyChunkEdits(ChunkCoord coord, Dictionary<int, Dictionary<int, MaterialHandle>> changes) =>
         new(coord.X, coord.Z, changes.SelectMany(layer => layer.Value.Select(voxel =>
-            VoxelEdit.FromSectionAddress(layer.Key, voxel.Key, voxel.Value))).ToArray());
+            VoxelEdit.FromSectionAddress(layer.Key, voxel.Key, checked((Material)voxel.Value)))).ToArray());
 
     public SectionEdits[] CopySectionEdits() => edits.OrderBy(column => column.Key.X).ThenBy(column => column.Key.Z)
         .SelectMany(column => column.Value.OrderBy(layer => layer.Key)
             .Select(layer => new SectionEdits(column.Key.X, layer.Key, column.Key.Z, layer.Value.OrderBy(voxel => voxel.Key)
-                .Select(voxel => new SectionVoxelEdit(voxel.Key, voxel.Value)).ToArray()))).ToArray();
+                .Select(voxel => new SectionVoxelEdit(voxel.Key, checked((Material)voxel.Value))).ToArray()))).ToArray();
+
+    public MaterialEdit[] CopyMaterialEdits() => edits.SelectMany(column => column.Value.SelectMany(layer =>
+        layer.Value.Select(v => new MaterialEdit(new(column.Key.X, layer.Key, column.Key.Z), v.Key, v.Value)))).ToArray();
+
+    internal void RestoreMaterialEdits(MaterialEdit[] restored)
+    {
+        if (sessionMaterials != null)
+            foreach (var edit in restored) sessionMaterials.InteractiveMaterial(edit.Handle);
+        foreach (var edit in restored) EditMap(edit.Section)[edit.Index] = edit.Handle;
+    }
 
     public void RestoreEdits(ChunkEdits[] chunks)
     {
@@ -311,7 +343,7 @@ internal sealed class Terrain
         }
     }
 
-    private Dictionary<int, Material> EditMap(SectionCoord coord)
+    private Dictionary<int, MaterialHandle> EditMap(SectionCoord coord)
     {
         if (!edits.TryGetValue(coord.Column, out var vertical))
             edits.Add(coord.Column, vertical = []);
@@ -320,9 +352,9 @@ internal sealed class Terrain
         return changes;
     }
 
-    private void RememberEdit(SectionCoord coord, Cell cell, int index, Material material)
+    private void RememberEdit(SectionCoord coord, Cell cell, int index, MaterialHandle material)
     {
-        if (generator.Sample(cell) == material)
+        if (generator.SampleHandle(cell) == material)
         {
             if (edits.TryGetValue(coord.Column, out var vertical) && vertical.TryGetValue(coord.Y, out var changes) &&
                 changes.Remove(index) && changes.Count == 0)
@@ -356,7 +388,7 @@ internal sealed class Terrain
         float distance = 0;
         while (distance <= reach)
         {
-            if (!TryGet(cell, out var material) && stopAtUnknown)
+            if (!TryGetHandle(cell, out var material) && stopAtUnknown)
                 return null;
             if (material != VoxelMaterial.Air)
                 return (cell, previous);

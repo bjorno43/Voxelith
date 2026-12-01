@@ -38,7 +38,8 @@ internal sealed class VerticalTerrain(int seed, bool tall = false) : ISectionGen
         if (origin.Y + Terrain.ChunkSize <= -272 && origin.Y >= Bounds.MinY)
             return SectionData.Filled(DemoMaterials.Slate);
 
-        var cells = new Material[SectionData.Volume];
+        Span<Material> cells = stackalloc Material[SectionData.Volume];
+        cells.Clear();
         for (int z = 0; z < Terrain.ChunkSize; z++)
         for (int x = 0; x < Terrain.ChunkSize; x++)
         {
@@ -47,7 +48,7 @@ internal sealed class VerticalTerrain(int seed, bool tall = false) : ISectionGen
                 if (Bounds.Contains(origin.Y + y))
                     cells[Terrain.Offset(x, y, z)] = Sample(profile, origin.Y + y);
         }
-        return SectionData.TakeOwnership(cells);
+        return SectionData.Pack(cells);
     }
 
     private Column Profile(int x, int z)

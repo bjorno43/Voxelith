@@ -25,49 +25,17 @@ internal enum SectionState : byte { Unknown, Empty, Uniform, Mixed }
 internal readonly record struct SectionStorageMetrics(int Empty, int Uniform, int Mixed, long VoxelPayloadBytes,
     long ResidentKeyValueBytes);
 
-// Only the creator can write a mixed array. Published copies share it with worker snapshots.
-internal readonly struct SectionData
-{
-    public const int Volume = Terrain.ChunkSize * Terrain.ChunkSize * Terrain.ChunkSize;
-    private readonly Material[]? cells;
-    private readonly Material uniform;
-    public SectionState State { get; }
-    public static SectionData Empty => new(VoxelMaterial.Air);
-    public static SectionData Filled(Material material) => new(material);
-
-    private SectionData(Material material)
-    {
-        uniform = material;
-        State = material == VoxelMaterial.Air ? SectionState.Empty : SectionState.Uniform;
-    }
-
-    private SectionData(Material[] cells)
-    {
-        this.cells = cells;
-        State = SectionState.Mixed;
-    }
-
-    public Material Get(int index) => cells == null ? uniform : cells[index];
-
-    public static SectionData TakeOwnership(Material[] cells) =>
-        cells.AsSpan().ContainsAnyExcept(cells[0]) ? new(cells) : new(cells[0]);
-
-    public SectionData WithEdit(int index, Material material)
-    {
-        var copy = cells == null ? new Material[Volume] : (Material[])cells.Clone();
-        if (cells == null && uniform != VoxelMaterial.Air)
-            Array.Fill(copy, uniform);
-        copy[index] = material;
-        return TakeOwnership(copy);
-    }
-}
-
 internal readonly record struct SectionNeighborhood(SectionData Center, SectionData West, SectionData East,
     SectionData Below, SectionData Above, SectionData North, SectionData South) : IMeshingVolume
 {
     private const int Size = Terrain.ChunkSize;
     public int Layers => Size;
     public bool HideUnknownFaces { get; init; }
+    internal SectionData Neighbor(int side) => side switch
+    {
+        0 => East, 1 => West, 2 => Above, 3 => Below, 4 => South, 5 => North,
+        _ => throw new ArgumentOutOfRangeException(nameof(side))
+    };
 
     public bool IsSolid(int x, int y, int z)
     {
@@ -78,7 +46,7 @@ internal readonly record struct SectionNeighborhood(SectionData Center, SectionD
     }
 
     public Material MaterialOnFace(int x, int y, int z, int direction) =>
-        SectionAt(x, y, z).Get(Terrain.Offset(x, SectionCoord.Local(y), z));
+        SectionAt(x, y, z).Legacy(Terrain.Offset(x, SectionCoord.Local(y), z));
 
     private SectionData SectionAt(int x, int y, int z) => x < 0 ? West : x >= Size ? East : y < 0 ? Below :
         y >= Size ? Above : z < 0 ? North : z >= Size ? South : Center;

@@ -1,0 +1,167 @@
+{
+  "Sections": 64,
+  "Layouts": [
+    {
+      "Count": 1,
+      "Bits": 0,
+      "Payload": 0,
+      "Sections": 7
+    },
+    {
+      "Count": 2,
+      "Bits": 1,
+      "Payload": 520,
+      "Sections": 7
+    },
+    {
+      "Count": 17,
+      "Bits": 5,
+      "Payload": 2628,
+      "Sections": 7
+    },
+    {
+      "Count": 255,
+      "Bits": 8,
+      "Payload": 5116,
+      "Sections": 7
+    },
+    {
+      "Count": 256,
+      "Bits": 8,
+      "Payload": 5120,
+      "Sections": 6
+    },
+    {
+      "Count": 257,
+      "Bits": 9,
+      "Payload": 5636,
+      "Sections": 6
+    },
+    {
+      "Count": 2049,
+      "Bits": 12,
+      "Payload": 14340,
+      "Sections": 6
+    },
+    {
+      "Count": 2559,
+      "Bits": 12,
+      "Payload": 16380,
+      "Sections": 6
+    },
+    {
+      "Count": 2560,
+      "Bits": 32,
+      "Payload": 16384,
+      "Sections": 6
+    },
+    {
+      "Count": 4096,
+      "Bits": 32,
+      "Payload": 16384,
+      "Sections": 6
+    }
+  ],
+  "GenerationAndInstallMs": 28.5421,
+  "GenerationAndInstallAllocated": 5539864,
+  "VoxelPayloadBytes": 503312,
+  "ResidentKeyValueBytes": 2304,
+  "DenseUintMixedPayloadBytes": 933888,
+  "InlineBytes": 24,
+  "NeighborhoodBytes": 176,
+  "Snapshots": 64,
+  "VersionCount": 129,
+  "VersionEditArraysAllocated": 68608,
+  "VersionDirectoryPayload": 3096,
+  "Passes": [
+    {
+      "Repeat": 0,
+      "Ms": 24.1289,
+      "Bytes": 157680,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    },
+    {
+      "Repeat": 1,
+      "Ms": 5.7903,
+      "Bytes": 0,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    },
+    {
+      "Repeat": 2,
+      "Ms": 7.5544,
+      "Bytes": 0,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    },
+    {
+      "Repeat": 3,
+      "Ms": 6.7799,
+      "Bytes": 0,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    },
+    {
+      "Repeat": 4,
+      "Ms": 7.489,
+      "Bytes": 0,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    },
+    {
+      "Repeat": 5,
+      "Ms": 6.1406,
+      "Bytes": 0,
+      "ByteTasks": 1,
+      "UshortTasks": 63,
+      "Quads": 32201,
+      "Materials": 943057236095
+    }
+  ],
+  "Work": {
+    "ProcessAllocated": 5800744,
+    "PeakSectionMetadata": 7400,
+    "PeakVoxelArrayHeaders": 2448,
+    "PeakResidentSectionBytes": 510712,
+    "ArrayHeader": 24,
+    "DictionarySlot": 48,
+    "SetSlot": 16,
+    "EmptyContainers": 144,
+    "WorkerLiveBytes": 157080,
+    "WorkerPeakBytes": 157080,
+    "WorkerPeakLeases": 1,
+    "Phases": {
+      "Generate": {
+        "Calls": 64,
+        "Ms": 20.2089,
+        "Bytes": 5529336
+      },
+      "Pack": {
+        "Calls": 65,
+        "Ms": 9.8112,
+        "Bytes": 5530032
+      },
+      "Unpack": {
+        "Calls": 384,
+        "Ms": 35.2708,
+        "Bytes": 151160
+      },
+      "Mesh": {
+        "Calls": 384,
+        "Ms": 57.8451,
+        "Bytes": 157680
+      }
+    }
+  }
+}

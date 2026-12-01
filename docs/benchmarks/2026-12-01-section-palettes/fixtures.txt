@@ -1,0 +1,19 @@
+Material study | .NET 10.0.14 X64 | seed 1337
+Inline bytes: SectionData 24, pilot 24, vertex 16, GeneratedColumn 88
+Verified 18 cardinalities, word crossings, dense crossover and immutable edit/undo.
+votes 4 IDs, 64 samples: legacy/sparse 0.99/5.44 ns/vote
+votes 32 IDs, 64 samples: legacy/sparse 1.65/6.32 ns/vote
+votes 255 IDs, 510 samples: legacy/sparse 1.66/5.68 ns/vote
+votes 400 IDs, 800 samples: legacy/sparse n/a/5.61 ns/vote
+Verified key order, missing-key recovery, v1/v2 edit addresses and packed surface fields.
+GLSL 8 slots: SPIR-V switch/SSBO 8532/8668 B, std430 table 384 B
+GLSL 256 slots: SPIR-V switch/SSBO 25316/8668 B, std430 table 12288 B
+GLSL 4096 slots: SPIR-V switch/SSBO 224996/8668 B, std430 table 196608 B
+flat: sections 48 empty 16 uniform 16 mixed 16; storage 0b=32,2b=16; byte/packed 65536/16576 B; vertices 1536; mixed scan 0.37/2.93 ns/voxel; pack 39.2 us, 1280 allocated B/mixed
+  greedy mesh, us/mixed, matched boundary adapters: byte 39.8, direct palette 70.3, unpack + byte 52.9
+hills: sections 48 empty 10 uniform 13 mixed 25; storage 0b=23,1b=1,2b=24; byte/packed 102400/25456 B; vertices 20328; mixed scan 0.37/2.99 ns/voxel; pack 38.4 us, 1397 allocated B/mixed
+  greedy mesh, us/mixed, matched boundary adapters: byte 61.3, direct palette 114.4, unpack + byte 72.5
+alpine: sections 64 empty 17 uniform 0 mixed 47; storage 0b=17,1b=3,2b=17,3b=27; byte/packed 192512/61244 B; vertices 60786; mixed scan 0.36/3.05 ns/voxel; pack 39.6 us, 1684 allocated B/mixed
+  greedy mesh, us/mixed, matched boundary adapters: byte 64.8, direct palette 118.9, unpack + byte 77.0
+vertical: sections 176 empty 65 uniform 62 mixed 49; storage 0b=127,1b=37,2b=12; byte/packed 200704/31672 B; vertices 37668; mixed scan 0.36/2.88 ns/voxel; pack 41.2 us, 887 allocated B/mixed
+  greedy mesh, us/mixed, matched boundary adapters: byte 59.7, direct palette 113.6, unpack + byte 72.4

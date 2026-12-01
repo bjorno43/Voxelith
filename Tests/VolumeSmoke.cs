@@ -40,7 +40,7 @@ internal static class VolumeSmoke
             for (int x = 0; x < 16; x++)
                 if ((x + y + z) % 2 == 0)
                     cells[Terrain.Offset(x, y, z)] = DemoMaterials.Stone;
-            var fineGrid = new VolumeGrid(fine, SectionData.TakeOwnership(cells));
+            var fineGrid = new VolumeGrid(fine, SectionData.Pack(cells));
             var a = VolumeSeams.Build(coarseGrid, Sides(side, fineGrid));
             var b = VolumeSeams.Build(fineGrid, Sides(side ^ 1, coarseGrid));
             int face = (side & 1) == 0 ? coarse.Size : 0;

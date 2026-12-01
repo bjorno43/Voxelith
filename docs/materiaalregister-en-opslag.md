@@ -1,6 +1,6 @@
 # Voorstel voor het materiaalregister en de voxelopslag
 
-M1 is uitgevoerd volgens dit ontwerp. Het geïmplementeerde schema, de conversieopdracht en de huidige interactieve materiaalgrens staan in het [M1-verslag](saveformaat-v3.md).
+M1 en M2 zijn uitgevoerd. De sectieopslag en de vergelijking met M1 staan in het [M2-verslag](benchmarks/2026-12-01-section-palettes/README.md). Het geïmplementeerde schema, de conversieopdracht en de huidige interactieve materiaalgrens staan in het [M1-verslag](saveformaat-v3.md).
 
 ## Ontwerpkeuze
 
@@ -19,7 +19,7 @@ Breid de bestaande waardedefinitie uit met sleutel, weergavenaam en een gezichts
 
 ## Sectie en worker
 
-De huidige `SectionData` bewaart een inline byte of een dichte array van 4.096 bytes. Een worker mag een gepubliceerde snapshot delen. Behoud `Unknown`, `Empty`, `Uniform` en `Mixed` en de semantiek van `TryGet` en `HideUnknownFaces`. Gebruik voor leeg en uniform uitsluitend inline toestand en handle. De payload van een bekende gemengde sectie hangt af van **k**, het aantal verschillende waarden inclusief eventueel lucht.
+Bij aanvang van het ontwerp bewaarde `SectionData` een inline byte of een dichte array van 4.096 bytes. Een worker mag een gepubliceerde snapshot delen. Behoud `Unknown`, `Empty`, `Uniform` en `Mixed` en de semantiek van `TryGet` en `HideUnknownFaces`. Gebruik voor leeg en uniform uitsluitend inline toestand en handle. De payload van een bekende gemengde sectie hangt af van **k**, het aantal verschillende waarden inclusief eventueel lucht.
 
 | Representatie | Arraypayload |
 |---|---:|

@@ -6,12 +6,12 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | M1. Het materiaalregister bevriest namespaced sleutels en 32-bit handles per wereld. V3 bewaart sleutels en signed sectie-edits en kan expliciet uit v1/v2 worden gemaakt. [M1 en verificatie](docs/saveformaat-v3.md) |
+| Laatste mijlpaal | M2. De 16³-detailsecties gebruiken lokale paletten met 32-bit handles. Workers delen onveranderlijke snapshots en lossen materialen uit zes buurvlakken op. [Meetverslag en regressies](docs/benchmarks/2026-12-01-section-palettes/README.md) |
 | Verificatie | `--incremental-volume-smoke` vergelijkt cuts, bladdelta’s, buren en groepen over 216 snapshots. De 160 gepaarde vergelijkingsruns en de stresstest van 63 seconden behielden de planningstabiliteit uit D1. [Meetmatrix](docs/benchmarks/2026-12-01-incremental-volume-planner/matrix.csv) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Nieuwe ondiepe werelden gebruiken v1 en standaard kolomstreaming. Vertical start met v2 en volumetrische LOD 0–6. V3-kopieën behouden hun schema op beide renderpaden. Volumetrische standaard is `incremental + full` met GPU-frustumculling op ondersteunde hardware. |
 | Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
 | Kwaliteitskeuze | De tweede proef vond bij vergelijkbare driehoeken en bytes vooral winst op Flat. Op Hills, Alpine en Vertical bood de geschatte foutreductie gemiddeld geen voordeel boven celgrootteprioriteit. De interactieve demo behoudt afstandsgestuurde LOD. [Besluit en meetgegevens](docs/benchmarks/2026-12-01-volume-split-gain/README.md) |
-| Volgende materiaalmijlpalen | M2 betreft lokale sectiepaletten en workerbuffers. M3 omvat grove vlakmaterialen, materiaalstemming en de GPU-materiaaltabel met een echte drawbenchmark. De oorspronkelijke opslagproef staat in `2de965b`. [Voorstel](docs/materiaalregister-en-opslag.md) · [Proef op vier werelden](docs/benchmarks/2026-12-01-material-storage/README.md) |
+| Volgende materiaalmijlpaal | M3 omvat grove vlakmaterialen, materiaalstemming en de GPU-materiaaltabel met een echte drawbenchmark. De oorspronkelijke opslagproef staat in `2de965b`. [Voorstel](docs/materiaalregister-en-opslag.md) · [Proef op vier werelden](docs/benchmarks/2026-12-01-material-storage/README.md) |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 
@@ -21,8 +21,8 @@ Starten en de smoketest uitvoeren staat in de [README](README.md). Zie voor het 
 
 - **C# voor de engine, shaders voor GPU-werk.** We beginnen met compacte aaneengesloten buffers en meten allocaties op de hete paden. Voor een eventueel C++-experiment kiezen we één gemeten CPU-bottleneck en vergelijken we dezelfde input, inclusief interopkosten.
 - **De werelddata bepaalt wat er staat.** Meshes en LOD zijn afgeleide data. Een edit verandert eerst de voxeldata. Alleen jobs met de actuele revisie mogen hun resultaat publiceren. Vulkan-resources blijven leven zolang ingediend GPU-werk ze kan gebruiken.
-- **Variatie loopt via interne contracten.** De oude generatoren leveren deterministische kolommen via een adapter. Sectiegeneratoren kunnen absolute coördinaten binnen eigen verticale grenzen bemonsteren. Materiaalrang volgt de negen historische identiteiten en daarna ordinale sleutelsortering. Het register en v3 verwerken brede handles. De interactieve byte-opslag gebruikt de historische set tot M2 en M3 zijn geverifieerd.
-- **Sparse opslag per sectie.** Onbekend, bekend leeg, homogeen gevuld en gemengd zijn afzonderlijke toestanden. Gemengde secties gebruiken dichte byte-arrays. Lege en homogene secties hebben geen dichte voxelbuffer.
+- **Variatie loopt via interne contracten.** De oude generatoren leveren deterministische kolommen via een adapter. Sectiegeneratoren kunnen absolute coördinaten binnen eigen verticale grenzen bemonsteren. Materiaalrang volgt de negen historische identiteiten en daarna ordinale sleutelsortering. Het register en v3 verwerken brede handles. De interactieve wereld gebruikt de historische materialen 0–8 tot de LOD- en GPU-verwerking in M3 is geverifieerd.
+- **Sparse opslag per sectie.** Onbekend, bekend leeg, homogeen gevuld en gemengd zijn afzonderlijke toestanden. Gemengde secties gebruiken 1–12 bits per voxel en een lokaal palet, of een dichte uint-array vanaf 2.560 waarden. Lege en homogene secties gebruiken uitsluitend inline opslag.
 
 ## Mijlpalen
 

@@ -58,6 +58,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
 
     private int Execute()
     {
+        SectionWorkStudy.Begin();
         var options = WindowOptions.DefaultVulkan;
         options.IsVisible = false;
         options.Size = new Vector2D<int>(1920, 1080);
@@ -281,6 +282,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         double? WaitPercentile(double p) => waits.Length == 0 ? null : waits[(int)Math.Ceiling(p * waits.Length) - 1];
         var summary = new
         {
+            SectionWork = SectionWorkStudy.Report(terrain, volumeLod),
             Route = longStress ? "volume-teleports-63s-v1" : stress ? "volume-teleports-v1" : "vertical-xyz-v1",
             VolumetricLod = volumetric,
             Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius, VolumeSettings = volumeSettings,

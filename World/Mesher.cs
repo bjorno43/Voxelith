@@ -16,6 +16,25 @@ internal interface IMeshingVolume
     Material MaterialOnFace(int x, int y, int z, int direction);
 }
 
+internal interface IQuadSink
+{
+    void Quad(uint handle, int direction, Vector3 a, Vector3 b, Vector3 c, Vector3 d);
+}
+
+internal readonly struct VertexQuads(List<Vertex> vertices) : IQuadSink
+{
+    public void Quad(uint handle, int direction, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        uint surface = (uint)direction | ((uint)checked((byte)handle) << 3);
+        vertices.Add(new(a, surface));
+        vertices.Add(new(b, surface));
+        vertices.Add(new(c, surface));
+        vertices.Add(new(a, surface));
+        vertices.Add(new(c, surface));
+        vertices.Add(new(d, surface));
+    }
+}
+
 internal static class Mesher
 {
     private const int Size = Terrain.ChunkSize;
@@ -44,6 +63,16 @@ internal static class Mesher
     ];
 
     public static Cell FaceNormal(int direction) => Faces[direction].Neighbor;
+
+    public static Vertex[] Build(SectionNeighborhood section)
+    {
+        var vertices = new List<Vertex>();
+        Append(section, vertices);
+        return vertices.ToArray();
+    }
+
+    public static void Append(SectionNeighborhood section, List<Vertex> vertices, int originY = 0) =>
+        SectionMeshWork.Visit(section, new VertexQuads(vertices), originY);
 
     public static Vertex[] Build<T>(T chunk) where T : struct, IMeshingVolume
     {
@@ -104,13 +133,21 @@ internal static class Mesher
 
     private static void MergePlane(Span<Material> mask, Face face, int direction, int plane, int step, Vector3 origin,
         List<Vertex> vertices)
+        => MergePlane(mask, face, direction, plane, step, origin, new VertexQuads(vertices));
+
+    internal static void SectionPlane<T, TSink>(Span<T> mask, int direction, int slice, int originY, TSink sink)
+        where T : unmanaged, IBinaryInteger<T> where TSink : struct, IQuadSink =>
+        MergePlane(mask, Faces[direction], direction, slice + ((direction & 1) == 0 ? 1 : 0), 1, new(0, originY, 0), sink);
+
+    private static void MergePlane<T, TSink>(Span<T> mask, Face face, int direction, int plane, int step,
+        Vector3 origin, TSink sink) where T : unmanaged, IBinaryInteger<T> where TSink : struct, IQuadSink
     {
         for (int v = 0; v < face.Rows; v++)
         for (int u = 0; u < face.Width;)
         {
             int rowStart = v * face.Width + u;
             var material = mask[rowStart];
-            if (material == VoxelMaterial.Air)
+            if (material == T.Zero)
             {
                 u++;
                 continue;
@@ -137,18 +174,12 @@ internal static class Mesher
             if (!positive)
                 (b, d) = (d, b);
 
-            uint surface = (uint)direction | ((uint)material << 3);
-            vertices.Add(new(a, surface));
-            vertices.Add(new(b, surface));
-            vertices.Add(new(c, surface));
-            vertices.Add(new(a, surface));
-            vertices.Add(new(c, surface));
-            vertices.Add(new(d, surface));
+            sink.Quad(uint.CreateChecked(material), direction, a, b, c, d);
             u += width;
         }
     }
 
-    private static bool IsSolidRow(ReadOnlySpan<Material> row, Material material)
+    private static bool IsSolidRow<T>(ReadOnlySpan<T> row, T material) where T : unmanaged, IBinaryInteger<T>
     {
         foreach (var cell in row)
             if (cell != material)

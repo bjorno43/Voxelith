@@ -24,7 +24,13 @@ internal static class VolumeSeams
     {
         if (grid.State == SectionState.Empty)
             return [];
+        using var sample = grid.Brick.Level == 0 ? Voxelith.Benchmarks.SectionWorkStudy.Measure(Voxelith.Benchmarks.SectionWorkStudy.Phase.Mesh) : default;
         var vertices = new List<Vertex>();
+        if (grid.Brick.Level == 0)
+        {
+            SectionMeshWork.AppendDetail(grid, neighbors, vertices);
+            return vertices.ToArray();
+        }
         int scale = grid.Brick.Step;
         if (grid.State == SectionState.Mixed && !grid.HasVariableLayers)
             Mesher.Append(new Interior(grid), vertices);

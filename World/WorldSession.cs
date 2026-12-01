@@ -84,10 +84,10 @@ internal sealed class WorldSession : IDisposable
         saveAfter = Environment.TickCount64 + AutosaveIntervalMs;
         if (v3Keys != null)
         {
-            var sections = Terrain.CopySectionEdits();
+            var edits = Terrain.CopyMaterialEdits();
             var bounds = Terrain.Bounds;
             saving = Task.Run(() => store.Save(MaterialWorldSave.Capture(Definition, bounds, Materials,
-                sections.SelectMany(s => s.Voxels.Select(v => new MaterialEdit(s.Coord, v.Index, v.Material))), v3Keys)));
+                edits, v3Keys)));
         }
         else
         {

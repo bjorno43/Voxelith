@@ -16,6 +16,7 @@ internal interface ISectionGenerator
 {
     WorldBounds Bounds { get; }
     Material Sample(Cell cell);
+    MaterialHandle SampleHandle(Cell cell) => Sample(cell);
 
     bool TryUniformSlab(int minY, int maxYExclusive, out Material material)
     {
@@ -31,7 +32,8 @@ internal interface ISectionGenerator
 
     SectionData GenerateSection(SectionCoord coord)
     {
-        var cells = new Material[SectionData.Volume];
+        Span<uint> cells = stackalloc uint[SectionData.Volume];
+        cells.Clear();
         var origin = coord.Origin;
         for (int y = 0; y < Terrain.ChunkSize; y++)
         {
@@ -39,9 +41,9 @@ internal interface ISectionGenerator
                 continue;
             for (int z = 0; z < Terrain.ChunkSize; z++)
             for (int x = 0; x < Terrain.ChunkSize; x++)
-                cells[Terrain.Offset(x, y, z)] = Sample(origin + new Cell(x, y, z));
+                cells[Terrain.Offset(x, y, z)] = SampleHandle(origin + new Cell(x, y, z));
         }
-        return SectionData.TakeOwnership(cells);
+        return SectionData.Pack(cells);
     }
 }
 
@@ -71,7 +73,8 @@ internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISec
     public SectionData GenerateSection(SectionCoord coord)
     {
         var origin = coord.Origin;
-        var cells = new Material[SectionData.Volume];
+        Span<Material> cells = stackalloc Material[SectionData.Volume];
+        cells.Clear();
         int layers = Math.Min(Terrain.ChunkSize, generator.Height - origin.Y);
         for (int z = 0; z < Terrain.ChunkSize; z++)
         for (int x = 0; x < Terrain.ChunkSize; x++)
@@ -80,7 +83,7 @@ internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISec
             for (int y = 0; y < layers; y++)
                 cells[Terrain.Offset(x, y, z)] = column.At(origin.Y + y);
         }
-        return SectionData.TakeOwnership(cells);
+        return SectionData.Pack(cells);
     }
 
     public SectionData[] Generate(ChunkCoord coord)
@@ -103,7 +106,7 @@ internal sealed class LegacySectionGenerator(ITerrainGenerator generator) : ISec
 
         var result = new SectionData[buffers.Length];
         for (int i = 0; i < result.Length; i++)
-            result[i] = buffers[i] is { } cells ? SectionData.TakeOwnership(cells) : SectionData.Empty;
+            result[i] = buffers[i] is { } cells ? SectionData.Pack(cells) : SectionData.Empty;
         return result;
     }
 }

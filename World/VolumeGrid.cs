@@ -11,6 +11,7 @@ internal sealed class VolumeGrid
     public VolumeBrick Brick { get; }
     public SectionState State { get; }
     public int PayloadBytes { get; }
+    internal SectionData Detail => detail;
     public bool HasVariableLayers => layers != null;
     public int BottomY => layers == null ? Brick.Origin.Y : layers[0].Band.Y;
     public int TopY => layers == null ? Brick.Origin.Y + Brick.Size : layers[^1].Band.End;
@@ -21,7 +22,7 @@ internal sealed class VolumeGrid
         Brick = brick;
         this.detail = detail;
         State = detail.State;
-        PayloadBytes = detail.State == SectionState.Mixed ? SectionData.Volume : 0;
+        PayloadBytes = detail.PayloadBytes;
     }
 
     private VolumeGrid(VolumeBrick brick, Material material, Material[]? faces = null)
@@ -46,7 +47,7 @@ internal sealed class VolumeGrid
     {
         int index = Terrain.Offset(x, y, z);
         if (Brick.Level == 0)
-            return detail.Get(index);
+            return detail.Legacy(index);
         return faces == null ? uniform : faces[index * Mesher.DirectionCount + direction];
     }
 
@@ -93,7 +94,7 @@ internal sealed class VolumeGrid
         if (brick.Level == 0)
         {
             var detail = terrain.GenerateSection(brick.First);
-            var local = edits.Count == 0 ? null : edits.ToDictionary(edit => SectionCoord.Index(edit.Key), edit => edit.Value);
+            var local = edits.Count == 0 ? null : edits.ToDictionary(edit => SectionCoord.Index(edit.Key), edit => (uint)edit.Value);
             return new(brick, Terrain.ApplySectionEdits(detail, local));
         }
 
