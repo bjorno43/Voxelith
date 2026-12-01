@@ -38,6 +38,15 @@ internal static class SaveSmoke
             if (!before.AsSpan().SequenceEqual(Hash(hills)) || testDirectory.GetFiles("*.tmp").Length != 1)
                 throw new InvalidOperationException("The interruption did not preserve the committed save and staged file.");
             Child("read", hills);
+            string converted = hills + ".v3";
+            Child("interrupt-conversion", hills, InterruptedExit);
+            if (File.Exists(converted) || !before.AsSpan().SequenceEqual(Hash(hills)) ||
+                testDirectory.GetFiles("hills.json.v3.*.tmp").Length != 1)
+                throw new InvalidOperationException("An interrupted conversion published its destination or changed the source.");
+            WorldSaveMigration.Convert(hills, converted, DemoWorlds.Generators, DemoMaterials.Registry);
+            using (var recovered = DemoWorlds.Open(converted, 0))
+                if (recovered.Definition.GeneratorId != "hills" || recovered.Terrain.CopySectionEdits().Length == 0)
+                    throw new InvalidOperationException("Conversion failed to recover after process interruption.");
             CheckVersionOneSections(testDirectory.FullName);
 
             CheckInvalidSave(testDirectory.FullName, "bad.json", "{\"schemaVersion\":1,");
@@ -124,6 +133,12 @@ internal static class SaveSmoke
             !Path.GetFileName(parent).StartsWith(TempPrefix, StringComparison.Ordinal) || generator is not ("hills" or "flat"))
             throw new InvalidOperationException("A save smoke child requires a test world in a temporary directory.");
 
+        if (phase == "interrupt-conversion")
+        {
+            WorldSaveMigration.Convert(absolute, absolute + ".v3", DemoWorlds.Generators, DemoMaterials.Registry,
+                beforeCommit: () => Environment.Exit(InterruptedExit));
+            throw new InvalidOperationException("Expected a process interruption.");
+        }
         Action? beforeCommit = phase switch
         {
             "fail" => () => throw new IOException("Simulated save write failure after staging."),

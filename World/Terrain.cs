@@ -29,6 +29,7 @@ internal sealed class Terrain
     private readonly Dictionary<ChunkCoord, Dictionary<int, Dictionary<int, Material>>> edits = [];
     private readonly ISectionGenerator generator;
     private readonly bool retainUnloadedEdits;
+    private readonly MaterialRegistry? sessionMaterials;
 
     public Terrain(ITerrainGenerator generator, bool retainUnloadedEdits = false, ChunkEdits[]? savedEdits = null)
         : this(new LegacySectionGenerator(generator), retainUnloadedEdits)
@@ -37,7 +38,7 @@ internal sealed class Terrain
             RestoreEdits(savedEdits);
     }
 
-    public Terrain(ISectionGenerator generator, bool retainUnloadedEdits = false)
+    public Terrain(ISectionGenerator generator, bool retainUnloadedEdits = false, MaterialRegistry? sessionMaterials = null)
     {
         Bounds = generator.Bounds;
         if (generator is LegacySectionGenerator && Bounds.MaxYExclusive is < 1 or > MaxHeight)
@@ -47,6 +48,7 @@ internal sealed class Terrain
         this.generator = generator;
         VolumeBoundary = new(Bounds);
         this.retainUnloadedEdits = retainUnloadedEdits;
+        this.sessionMaterials = sessionMaterials;
     }
 
     public long EditRevision { get; private set; }
@@ -208,8 +210,10 @@ internal sealed class Terrain
 
     public Material Get(Cell cell) => TryGet(cell, out var material) ? material : VoxelMaterial.Air;
 
-    public int SetSection(Cell cell, Material material, Span<SectionCoord> affected)
+    public int SetSection(Cell cell, MaterialHandle handle, Span<SectionCoord> affected)
     {
+        // Standalone byte fixtures can exercise arbitrary surface IDs. Saved sessions enforce their registry.
+        Material material = sessionMaterials?.InteractiveMaterial(handle) ?? checked((Material)handle);
         var coord = SectionCoord.FromCell(cell);
         if (!Bounds.Contains(cell.Y) || !sections.TryGetValue(coord, out var data))
             return 0;
@@ -235,7 +239,7 @@ internal sealed class Terrain
     }
 
     // The detail streamer publishes a column as a unit, so vertical neighbors share a revision.
-    public int Set(Cell cell, Material material, Span<ChunkCoord> affected)
+    public int Set(Cell cell, MaterialHandle material, Span<ChunkCoord> affected)
     {
         Span<SectionCoord> changed = stackalloc SectionCoord[4];
         int count = SetSection(cell, material, changed);

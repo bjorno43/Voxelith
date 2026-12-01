@@ -104,7 +104,7 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
         return uploads;
     }
 
-    public bool Edit(Cell cell, Material material)
+    public bool Edit(Cell cell, MaterialHandle material)
     {
         Span<SectionCoord> affected = stackalloc SectionCoord[4];
         int count = terrain.SetSection(cell, material, affected);

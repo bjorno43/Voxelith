@@ -75,7 +75,7 @@ Elk zichtbaar vlak krijgt een eigen materiaal. De LOD-berekening laat het blootg
 
 Gras en aarde krijgen kleurvariatie over meerdere chunks vanuit dezelfde wereldcoördinaten. Fijne voxeltinten vervagen op grote pixelafdrukken. Lichte afstandsnevel brengt het verre terrein geleidelijk dichter bij de kleur van de lucht.
 
-`World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. `Graphics/` bouwt uit het register het shaderpalet en tekent de meshes. De materiaal-ID’s in saves zijn stabiel. Nieuwe registraties krijgen een vrij ID tussen 1 en 255.
+`World/` bevat de generieke opslag, planning, meshing en LOD. Generatoren leveren via `ITerrainGenerator` een kolom op absolute wereldcoördinaten. Zulke kolommen kunnen gaten, plafonds en meerdere materialen bevatten. `Demo/` registreert de generatoren en materiaaldefinities en beheert de interactieve invoer en camera. Het register gebruikt blijvende namespaced sleutels en 32-bit sessiehandles. De huidige renderer en interactieve edits gebruiken de historische materialen 0–8. [Register en savecontract](docs/saveformaat-v3.md)
 
 Meet de afzonderlijke Alpine-route met `dotnet run -c Release -- --alpine-benchmark` en herhaal met `--detail-radius 8` voor 17 × 17 chunks. De samenvatting bevat geometrie, gealloceerde mesh- en arenabytes, CPU- en GPU-tijd, frametijden en streamingcijfers. Vier edits meten de tijd vanaf `Edit` tot de eerste succesvol gepresenteerde frameaanroep met de gecontroleerde gewijzigde mesh. De meting eindigt bij de Vulkan-aanroep en omvat de fysieke schermpresentatie niet. `--alpine-smoke` controleert determinisme, meshdekking en savegegevens.
 
@@ -124,7 +124,9 @@ dotnet run -- --world saves/flat.json --generator flat
 dotnet run -- --world saves/flat.json
 ~~~
 
-Het versiegebonden JSON-bestand bevat de seed, generator-ID en -versie, afmetingen en alleen gewijzigde voxels. Een verwijderde voxel staat als lucht in de wijzigingen. Laden past die wijzigingen toe voordat de eerste mesh wordt gebouwd. Er kan één schrijfsessie per save openstaan. In `vertical` schrijft de engine v2 met expliciete Y-grenzen en XYZ-sectieadressen. Bestaande v1-saves blijven leesbaar en Hills, Flat en Alpine blijven v1 schrijven, ook wanneer ze optioneel per sectie streamen. [Savecontract v1 en v2](docs/vertical-streaming.md#savecontract)
+Het versiegebonden JSON-bestand bevat de seed, generator-ID en -versie, afmetingen en alleen gewijzigde voxels. Een verwijderde voxel staat als lucht in de wijzigingen. Laden past die wijzigingen toe voordat de eerste mesh wordt gebouwd. Er kan één schrijfsessie per save openstaan. Nieuwe werelden gebruiken v1 voor Hills, Flat en Alpine en v2 voor Vertical. Een geopende v3-kopie schrijft ook bij autosave v3. [Savecontract v1 en v2](docs/vertical-streaming.md#savecontract)
+
+Converteer expliciet naar een nieuw bestand met `dotnet run -c Release -- --convert-save saves/wereld.json saves/wereld-v3.json`. De converter verifieert de inhoud vóór publicatie en houdt de bron intact. Een onbekend legacy-ID vraagt een expliciete materiaalmap. Test het register en de schijfroundtrips met `--material-save-smoke`. [Conversie, ontbrekende mods en grenzen](docs/saveformaat-v3.md)
 
 ## Smoke test
 

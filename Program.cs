@@ -7,6 +7,26 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+if (args is ["--convert-save", ..])
+{
+    if (args is not ([_, _, _] or [_, _, _, "--legacy-material-map", _]))
+    {
+        Console.Error.WriteLine("Usage: --convert-save <v1-or-v2-file> <new-v3-file> [--legacy-material-map <json>]");
+        return 2;
+    }
+    try
+    {
+        var map = args.Length == 5 ? WorldSaveMigration.ReadMap(args[4]) : null;
+        WorldSaveMigration.Convert(args[1], args[2], DemoWorlds.Generators, DemoMaterials.Registry, map);
+        Console.WriteLine($"Verified v3 copy: {Path.GetFullPath(args[2])}");
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
 if (args is ["--material-storage-study"])
     return MaterialStorageStudy.Run(seed);
 if (args is ["--volume-gain-study", var gainWorld] && gainWorld is "flat" or "hills" or "alpine" or "vertical")
@@ -33,6 +53,8 @@ if (args is ["--planner-smoke"])
     return PlannerSmoke.Run();
 if (args is ["--save-smoke"])
     return SaveSmoke.Run();
+if (args is ["--material-save-smoke"])
+    return MaterialSaveSmoke.Run();
 if (args is ["--save-smoke-child", var phase, var testPath])
     return SaveSmoke.RunChild(phase, testPath);
 
@@ -232,6 +254,7 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
+    Console.Error.WriteLine("Material saves: --convert-save <v1-or-v2-file> <new-v3-file> [--legacy-material-map <json>] | --material-save-smoke");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
     Console.Error.WriteLine("Volumetric options: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async|topology|frontier|incremental]. Vertical reference: --volume-lod3.");
     Console.Error.WriteLine("Quality pilot: --volume-quality-study flat|hills|alpine|vertical quality|distance|error [pixels]");

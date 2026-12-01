@@ -83,7 +83,7 @@ internal sealed class TerrainStreamer(Terrain terrain, Action<ChunkCoord, Vertex
         return uploads;
     }
 
-    public bool Edit(Cell cell, Material material)
+    public bool Edit(Cell cell, MaterialHandle material)
     {
         Span<ChunkCoord> affected = stackalloc ChunkCoord[3];
         int count = terrain.Set(cell, material, affected);

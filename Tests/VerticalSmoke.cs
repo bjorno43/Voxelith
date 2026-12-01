@@ -176,8 +176,11 @@ internal static class VerticalSmoke
                 Require(store.Load() is SectionWorldSave { MinY: -1024, MaxYExclusive: 3072 } saved &&
                     saved.Sections.Any(section => section.Y < 0) && saved.Sections.Any(section => section.Y > 0),
                     "v2 did not store explicit signed section addresses and world bounds.");
-                var snapshot = (SectionWorldSave)store.Load()!;
-                store.Save(snapshot with { Sections = [.. snapshot.Sections, snapshot.Sections[0]] });
+                // Inject invalid disk input directly; the writer also refuses duplicate sections.
+                var invalid = System.Text.Json.Nodes.JsonNode.Parse(written)!;
+                var sections = invalid["sections"]!.AsArray();
+                sections.Add(sections[0]!.DeepClone());
+                File.WriteAllText(path, invalid.ToJsonString());
                 try
                 {
                     store.Load();

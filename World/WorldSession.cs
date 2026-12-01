@@ -12,15 +12,19 @@ internal sealed class WorldSession : IDisposable
 
     public WorldDefinition Definition { get; }
     public Terrain Terrain { get; }
+    public MaterialRegistry Materials { get; }
+    private readonly string[]? v3Keys;
     public string Path => store.Path;
     public string? SaveError { get; private set; }
 
-    private WorldSession(WorldSaveStore store, WorldDefinition definition, Terrain terrain, bool fromSave)
+    private WorldSession(WorldSaveStore store, WorldDefinition definition, Terrain terrain, MaterialRegistry materials, IWorldSnapshot? save)
     {
         this.store = store;
         Definition = definition;
         Terrain = terrain;
-        savedRevision = fromSave ? Terrain.EditRevision : -1;
+        Materials = materials;
+        v3Keys = (save as MaterialWorldSave)?.MaterialKeys;
+        savedRevision = save != null ? Terrain.EditRevision : -1;
     }
 
     public static WorldSession Open(string path, WorldDefinition fallback, string? requestedGenerator,
@@ -33,9 +37,10 @@ internal sealed class WorldSession : IDisposable
             if (save != null && requestedGenerator != null && requestedGenerator != save.World.GeneratorId)
                 throw new InvalidDataException($"This world uses generator '{save.World.GeneratorId}'.");
             var definition = save?.World ?? fallback;
-            var terrain = new Terrain(generators.CreateSections(definition), retainUnloadedEdits: true);
+            if (save is MaterialWorldSave keyed) materials = materials.ForWorld(keyed.MaterialKeys);
+            var terrain = new Terrain(generators.CreateSections(definition), retainUnloadedEdits: true, sessionMaterials: materials);
             save?.Restore(terrain, materials);
-            return new WorldSession(store, definition, terrain, save != null);
+            return new WorldSession(store, definition, terrain, materials, save);
         }
         catch
         {
@@ -75,11 +80,21 @@ internal sealed class WorldSession : IDisposable
 
     private void StartSave()
     {
-        IWorldSnapshot snapshot = Terrain.RequiresSectionStreaming ? SectionWorldSave.Capture(Definition, Terrain) :
-            WorldSave.Capture(Definition, Terrain);
         writingRevision = Terrain.EditRevision;
         saveAfter = Environment.TickCount64 + AutosaveIntervalMs;
-        saving = Task.Run(() => store.Save(snapshot));
+        if (v3Keys != null)
+        {
+            var sections = Terrain.CopySectionEdits();
+            var bounds = Terrain.Bounds;
+            saving = Task.Run(() => store.Save(MaterialWorldSave.Capture(Definition, bounds, Materials,
+                sections.SelectMany(s => s.Voxels.Select(v => new MaterialEdit(s.Coord, v.Index, v.Material))), v3Keys)));
+        }
+        else
+        {
+            IWorldSnapshot snapshot = Terrain.RequiresSectionStreaming ? SectionWorldSave.Capture(Definition, Terrain) :
+                WorldSave.Capture(Definition, Terrain);
+            saving = Task.Run(() => store.Save(snapshot));
+        }
     }
 
     private void CompleteSave()
@@ -90,7 +105,7 @@ internal sealed class WorldSession : IDisposable
             savedRevision = writingRevision;
             SaveError = null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             if (SaveError != exception.Message)
                 Console.Error.WriteLine($"Could not save '{Path}': {exception.Message}");

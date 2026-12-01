@@ -18,10 +18,18 @@ docs/materiaalregister-en-opslag.md en
 docs/benchmarks/2026-12-01-material-storage/README.md.
 336 secties, 561.152 -> 134.948 bytes arraypayload en dezelfde 120.318
 vertices. Een workerbuffer gaf lagere meshkosten dan voortdurend decoderen.
-Voorgesteld: blijvende namespaced sleutels, uint-handles, lokale
-sectiepaletten en een 24-bit GPU-slot in de bestaande vertex van 16 bytes.
-Het register en expliciete conversie naar een nieuwe v3-save zijn de
-eerste implementatiestap ter bespreking. De demo schrijft nog v1/v2.
+Het goedgekeurde ontwerp en de meetgegevens zijn vastgelegd in 2de965b.
+M1 is afgerond. Zie docs/saveformaat-v3.md voor het schema en de verificatie.
+Het register gebruikt blijvende sleutels en deterministische uint-handles.
+--convert-save <bron> <nieuw-bestand> verifieert de v3-kopie voor publicatie.
+Onbekende legacy-ID's vragen een expliciete --legacy-material-map. Alleen
+de historische set komt in de interactieve byte-opslag. Een v3-kopie met
+ondersteunde edits blijft v3 bij autosave. Ontbrekende sleutels blijven
+afzonderlijk identificeerbaar bij een offline roundtrip en herinstallatie.
+--material-save-smoke test tot 70.000 extra definities en schijfroundtrips.
+--save-smoke test ook een echte processtop tijdens conversie. De bestaande
+Vulkan-zichtproef reproduceerde 58 axiale en 178 diagonale treffers.
+M2 (sectiepaletten en workerbuffers) en M3 (LOD en GPU) staan nog open.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de
@@ -44,8 +52,8 @@ incrementele detail- en LOD-planners, begrensde wachtrijen, v1-saves en een
 profiler. Hills en Flat behouden hun 48 voxels hoogte. Alpine gebruikt 64
 en laat bergen, valleien, kliffen, overhangen, grotten en voxelbomen zien.
 Saves bewaren de seed, het generatorcontract en sparse edits, inclusief
-expliciete lucht. Oudere saves blijven bruikbaar. Materialen hebben stabiele
-byte-ID’s, met 0 voor lucht en maximaal 255 registreerbare materialen.
+expliciete lucht. Oudere saves blijven bruikbaar. De historische byte-ID's
+0–8 zijn gereserveerd. V3 bewaart de blijvende sleutel per gebruikte identiteit.
 
 Kubische LOD is een expliciete ontwerpkeuze. De zijde verdubbelt op alle
 drie assen, tot 64 voxels op LOD 6. De XZ-quadtree blijft de horizontale

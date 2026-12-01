@@ -34,7 +34,7 @@ internal sealed unsafe partial class VulkanRenderer
     private string BuildShaderPalette()
     {
         var source = new StringBuilder("vec4 materialColor(uint material, uint direction) {\nswitch (material) {\n");
-        foreach (var (id, definition) in materials.Entries.OrderBy(entry => entry.Key))
+        foreach (var (id, _, definition, _) in materials.InteractiveEntries)
         {
             source.Append(CultureInfo.InvariantCulture, $"case {id}u: return vec4(");
             if (definition.Top == definition.Side && definition.Bottom == definition.Side)

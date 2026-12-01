@@ -35,7 +35,7 @@ internal sealed record WorldSave(int SchemaVersion, WorldDefinition World, int C
     public void Restore(Terrain terrain, MaterialRegistry materials)
     {
         if (terrain.RequiresSectionStreaming || ChunkHeight != terrain.WorldHeight ||
-            Chunks.Any(chunk => chunk.Voxels.Any(voxel => !materials.Contains(voxel.Material))))
+            Chunks.Any(chunk => chunk.Voxels.Any(voxel => !MaterialRegistry.IsHistorical(voxel.Material) || materials[voxel.Material].IsMissing)))
             throw new InvalidDataException("The legacy save does not match the generator height or registered materials.");
         terrain.RestoreEdits(Chunks);
     }
@@ -62,7 +62,7 @@ internal sealed record SectionWorldSave(int SchemaVersion, WorldDefinition World
     public void Restore(Terrain terrain, MaterialRegistry materials)
     {
         if (!terrain.RequiresSectionStreaming || terrain.Bounds != new WorldBounds(MinY, MaxYExclusive) ||
-            Sections.Any(section => section.Voxels.Any(voxel => !materials.Contains(voxel.Material))))
+            Sections.Any(section => section.Voxels.Any(voxel => !MaterialRegistry.IsHistorical(voxel.Material) || materials[voxel.Material].IsMissing)))
             throw new InvalidDataException("The section save does not match the generator bounds or registered materials.");
         terrain.RestoreEdits(Sections);
     }
@@ -75,6 +75,13 @@ internal sealed class WorldSaveStore : IDisposable
         RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false,
         WriteIndented = true
+    };
+    private static readonly JsonSerializerOptions V3Json = new(JsonOptions)
+    {
+        PropertyNameCaseInsensitive = false,
+        NumberHandling = JsonNumberHandling.Strict,
+        RespectNullableAnnotations = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     private readonly FileStream sessionLock;
@@ -95,8 +102,27 @@ internal sealed class WorldSaveStore : IDisposable
     {
         try
         {
-            using var input = File.OpenRead(Path);
-            using var document = JsonDocument.Parse(input);
+            return ReadFile(Path);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static IWorldSnapshot ReadFile(string path)
+    {
+        try
+        {
+            using var input = File.OpenRead(path);
+            // Legacy files retain their original size range. Avoid a DOM allocation for oversized v3 files.
+            if (input.Length > MaterialWorldSave.MaxFileBytes)
+            {
+                if (JsonSerializer.Deserialize<SaveHeader>(input, JsonOptions)?.SchemaVersion == MaterialWorldSave.Version)
+                    throw new InvalidDataException("V3 save exceeds the 256 MiB file limit.");
+                input.Position = 0;
+            }
+            using var document = JsonDocument.Parse(input, new() { AllowDuplicateProperties = false });
             var root = document.RootElement;
             int version = (root.Deserialize<SaveHeader>(JsonOptions)
                 ?? throw new InvalidDataException("The world save is empty.")).SchemaVersion;
@@ -110,13 +136,21 @@ internal sealed class WorldSaveStore : IDisposable
                     var sections = root.Deserialize<SectionWorldSave>(JsonOptions)!;
                     Validate(sections);
                     return sections;
+                case MaterialWorldSave.Version:
+                    if (!root.TryGetProperty("materialKeys", out var keys) || keys.ValueKind != JsonValueKind.Array ||
+                        keys.GetArrayLength() > MaterialWorldSave.MaxKeys ||
+                        !root.TryGetProperty("sections", out var groups) || groups.ValueKind != JsonValueKind.Array)
+                        throw new InvalidDataException("Invalid v3 key table or section list.");
+                    foreach (var group in groups.EnumerateArray())
+                        if (group.ValueKind != JsonValueKind.Object || !group.TryGetProperty("voxels", out var voxels) ||
+                            voxels.ValueKind != JsonValueKind.Array || voxels.GetArrayLength() is < 1 or > SectionData.Volume)
+                            throw new InvalidDataException("Invalid v3 edit count.");
+                    var keyed = root.Deserialize<MaterialWorldSave>(V3Json)!;
+                    keyed.Validate();
+                    return keyed;
                 default:
                     throw new InvalidDataException($"Unsupported world save version {version}.");
             }
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
         }
         catch (JsonException exception)
         {
@@ -126,7 +160,7 @@ internal sealed class WorldSaveStore : IDisposable
 
     private static void Validate(WorldSave save)
     {
-        if (save.ChunkSize != Terrain.ChunkSize || save.ChunkHeight is < 1 or > Terrain.MaxHeight)
+        if (save.SchemaVersion != WorldSave.CurrentVersion || save.ChunkSize != Terrain.ChunkSize || save.ChunkHeight is < 1 or > Terrain.MaxHeight)
             throw new InvalidDataException("The save uses incompatible chunk dimensions.");
         if (save.Chunks == null)
             throw new InvalidDataException("The save is missing its chunk edits.");
@@ -152,31 +186,37 @@ internal sealed class WorldSaveStore : IDisposable
 
     private static void Validate(SectionWorldSave save)
     {
-        if (save.SectionSize != Terrain.ChunkSize || save.MinY >= save.MaxYExclusive ||
-            (long)save.MaxYExclusive - save.MinY > int.MaxValue || save.Sections == null)
-            throw new InvalidDataException("The save uses incompatible section dimensions or is missing its edits.");
-
-        var bounds = new WorldBounds(save.MinY, save.MaxYExclusive);
-        const int minSection = int.MinValue >> Terrain.ChunkShift;
-        const int maxSection = int.MaxValue >> Terrain.ChunkShift;
-        var sections = new HashSet<SectionCoord>();
+        if (save.SchemaVersion != SectionWorldSave.Version || save.Sections == null) throw new InvalidDataException("Invalid section save header.");
+        var addresses = new SaveSectionValidator(save.SectionSize, save.MinY, save.MaxYExclusive);
         foreach (var section in save.Sections)
         {
-            if (section.X is < minSection or > maxSection || section.Z is < minSection or > maxSection ||
-                section.Y < bounds.FirstSectionY || section.Y > bounds.LastSectionY || !sections.Add(section.Coord) ||
-                section.Voxels is not { Length: > 0 and <= SectionData.Volume })
-                throw new InvalidDataException($"Invalid or duplicate save section {section.Coord}.");
-
-            var indices = new HashSet<int>();
-            foreach (var voxel in section.Voxels)
-                if ((uint)voxel.Index >= SectionData.Volume || !indices.Add(voxel.Index) ||
-                    !bounds.Contains(section.Coord.Origin.Y + voxel.Index / (Terrain.ChunkSize * Terrain.ChunkSize)))
-                    throw new InvalidDataException($"Invalid or duplicate voxel index {voxel.Index} in section {section.Coord}.");
+            addresses.Begin(section.Coord, section.Voxels?.Length ?? 0);
+            foreach (var voxel in section.Voxels!) addresses.CheckIndex(voxel.Index);
         }
     }
 
-    public void Save(IWorldSnapshot snapshot)
+    public void Save(IWorldSnapshot snapshot) => Write(snapshot, true, null);
+
+    internal void CreateConverted(MaterialWorldSave snapshot, Action<MaterialWorldSave> verify) =>
+        Write(snapshot, false, verify);
+
+    private void Write(IWorldSnapshot snapshot, bool overwrite, Action<MaterialWorldSave>? verify)
     {
+        switch (snapshot)
+        {
+            case MaterialWorldSave keyed: keyed.Validate(); break;
+            case WorldSave legacy:
+                Validate(legacy);
+                foreach (var chunk in legacy.Chunks)
+                foreach (var edit in chunk.Voxels) MaterialRegistry.HistoricalKey(edit.Material);
+                break;
+            case SectionWorldSave sections:
+                Validate(sections);
+                foreach (var section in sections.Sections)
+                foreach (var edit in section.Voxels) MaterialRegistry.HistoricalKey(edit.Material);
+                break;
+            default: throw new InvalidDataException("Unsupported snapshot type.");
+        }
         string temp = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         bool created = false;
         try
@@ -184,13 +224,17 @@ internal sealed class WorldSaveStore : IDisposable
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 created = true;
-                JsonSerializer.Serialize(output, snapshot, snapshot.GetType(), JsonOptions);
+                JsonSerializer.Serialize(output, snapshot, snapshot.GetType(), snapshot is MaterialWorldSave ? V3Json : JsonOptions);
+                if (snapshot is MaterialWorldSave && output.Length > MaterialWorldSave.MaxFileBytes)
+                    throw new InvalidDataException("V3 save exceeds the 256 MiB file limit.");
                 output.Flush(flushToDisk: true);
             }
 
             // The old name stays live until the complete file is ready for a same-directory rename.
             beforeCommit?.Invoke();
-            File.Move(temp, Path, overwrite: true);
+            if (verify != null) verify(ReadFile(temp) as MaterialWorldSave ??
+                throw new InvalidDataException("Staged conversion has an unexpected schema."));
+            File.Move(temp, Path, overwrite);
         }
         catch
         {

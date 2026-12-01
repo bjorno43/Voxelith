@@ -158,7 +158,7 @@ internal sealed class TerrainDemo : IDisposable
 
     private void Load()
     {
-        renderer = new VulkanRenderer(window, DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
+        renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
             terrainMode, interactivePresentation: session != null || profilerBenchmark != null,
             enableProfiler: session != null || smoke || profilerBenchmark != null);
         renderer.SetVSync(settings.VSync);

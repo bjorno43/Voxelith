@@ -1,5 +1,7 @@
 # Voorstel voor het materiaalregister en de voxelopslag
 
+M1 is uitgevoerd volgens dit ontwerp. Het geïmplementeerde schema, de conversieopdracht en de huidige interactieve materiaalgrens staan in het [M1-verslag](saveformaat-v3.md).
+
 ## Ontwerpkeuze
 
 Geef elk materiaal een blijvende tekstsleutel, ken binnen een geopende wereld compacte globale `uint`-handles toe en bewaar in gemengde secties lokale paletindices. Laat het vertexformaat een afzonderlijk GPU-slot dragen. Zo kan een voxel overal hetzelfde materiaal aanduiden, terwijl het geheugen van een sectie vooral afhangt van de materialen die er werkelijk in zitten. De offline proef is uitgevoerd op de vier bestaande generatoren. [Meting, kosten en reproduceerbaarheid](benchmarks/2026-12-01-material-storage/README.md)
