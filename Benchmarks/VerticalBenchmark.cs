@@ -263,7 +263,8 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         string prefix = volumeSettings is { } config ? $"volume6-{config.HorizontalDistance}-{config.VerticalDistance}" :
             volumetric ? "volume" : "vertical";
         if (volumeSettings is { LocalPublication: true }) prefix += "-local";
-        if (volumeSettings is { AsyncPlanning: true }) prefix += "-async";
+        if (volumeSettings is { AsyncPlanning: true } planning)
+            prefix += planning.Planner == VolumePlannerVariant.Full ? "-async" : $"-{planning.Planner.ToString().ToLowerInvariant()}";
         if (longStress) run = "stress-long";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"{prefix}-{run}-{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));

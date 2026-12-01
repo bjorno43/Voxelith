@@ -1,10 +1,14 @@
 param(
     [ValidateRange(1, 10)][int]$Repeats = 5,
-    [switch]$PriorityOnly
+    [switch]$PriorityOnly,
+    [switch]$IsolateD2,
+    [ValidateSet('sync','async')][string]$Reference = 'sync',
+    [ValidateSet('async','incremental')][string]$Candidate = 'async'
 )
 
 $ErrorActionPreference = 'Stop'
-$directory = New-Item -ItemType Directory -Path ('artifacts/benchmarks/d1-' + (Get-Date -Format yyyyMMddTHHmmss))
+$prefix = if ($Candidate -eq 'incremental' -or $IsolateD2) { 'd2-' } else { 'd1-' }
+$directory = New-Item -ItemType Directory -Path ('artifacts/benchmarks/' + $prefix + (Get-Date -Format yyyyMMddTHHmmss))
 Write-Output $directory.FullName
 $binary = 'bin/Release/net10.0/Voxelith.dll'
 if (!(Test-Path -LiteralPath $binary)) { throw 'Build Voxelith in Release before starting the matrix.' }
@@ -33,11 +37,12 @@ $remaining = @(
 
 function Invoke-Matrix([array]$routes) {
     for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
-        $planners = if ($repeat % 2 -eq 1) { 'sync','async' } else { 'async','sync' }
+        $planners = if ($repeat % 2 -eq 1) { $Reference,$Candidate } else { $Candidate,$Reference }
         $modes = if ($repeat % 2 -eq 1) { 'full','local' } else { 'local','full' }
         foreach ($route in $routes) {
             foreach ($mode in $modes) {
-                foreach ($planner in $planners) {
+                $variants = if ($IsolateD2 -and $mode -eq 'local') { 'async','topology','frontier','incremental' } else { $planners }
+                foreach ($planner in $variants) {
                     Invoke-Route "$($route.Name)-$mode-$planner-$repeat" ($route.Options +
                         @('--volume-publication',$mode,'--volume-planner',$planner))
                 }
@@ -47,6 +52,8 @@ function Invoke-Matrix([array]$routes) {
 }
 
 Invoke-Matrix $priority
-Invoke-Route 'stress-long-local-async' (@('--volume-benchmark','stress-long') + $vertical +
-    @('--volume-publication','local','--volume-planner','async'))
+if (!$IsolateD2) {
+    Invoke-Route "stress-long-local-$Candidate" (@('--volume-benchmark','stress-long') + $vertical +
+        @('--volume-publication','local','--volume-planner',$Candidate))
+}
 if (!$PriorityOnly) { Invoke-Matrix $remaining }

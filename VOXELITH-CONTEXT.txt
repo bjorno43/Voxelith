@@ -51,7 +51,8 @@ bevat de afsluitreparatie, b51a721 de onafhankelijke sectiestreaming en
 naadcorrectie heeft het aparte checkpoint "Fix volumetric LOD seam triangle
 coverage". Checkpoint 04de85e bevat mijlpaal B, compatibele volumetrische
 LOD voor legacywerelden. Checkpoint 4c731eb bevat lokale publicatie uit C.
-D1 staat onder "Milestone D1: plan volumetric LOD off the render thread".
+Checkpoint 2e5cdd4 bevat workerplanning en begrensde installatie uit D1.
+D2 staat onder "Milestone D2: incrementally plan volumetric LOD".
 
   602f887  Dichte basislijn vóór de migratie.
   e165d11  Fase 1. Onafhankelijk adresseerbare 16³-detailsecties, expliciete
@@ -174,8 +175,30 @@ onder 16,67 ms voor het langzaamste frame. Er zijn afzonderlijke
 budgetoverschrijdingen boven 1 ms geregistreerd. De 63 seconden lange
 stressroute bereikte opnieuw de exacte detailselectie na stilstand.
 Zie docs/benchmarks/2026-12-01-async-volume-planner/README.md voor de
-benchmarkmatrix, meetdefinities en beperkingen. D2 gaat over
-incrementele berekening van de gewenste cut en begint vanaf deze basis.
+benchmarkmatrix, meetdefinities en beperkingen.
+
+D2 voegt --volume-planner incremental toe naast de volledige worker
+(async) en de synchrone referentie. Cameragestuurde splits en de steun
+voor 2:1-balans worden apart bijgehouden. Het werkfront verwerkt niveaus
+van fijn naar grof en trekt steun in bij coarsening. Bij een rootverschuiving
+worden ook de getroffen randroots verwerkt. De volledige solver is de
+fallback bij de begrensde hoeveelheid werk of metadata.
+
+De buurcache deelt gepakte brickkeys tussen groepengraaf en meshstaging.
+De gewenste cut en het epoch van de actieve basis begrenzen hergebruik.
+Het epoch houdt de oude renderindex en grids buiten de blijvende cache.
+Bij een verplaatsing invalideren gewijzigde bladeren de betrokken
+buurrelaties. De overige relaties kunnen door naar de volgende versie.
+Gebruik --incremental-volume-smoke voor exacte pariteit over een
+reeks camerabewegingen en de publicatietest. Zie
+docs/benchmarks/2026-12-01-incremental-volume-planner/README.md voor de
+keuze van een planner- en publicatiemodus en de resterende meetpunten.
+De matrix telt 160 runs en een stresstest van 63 seconden. Over de
+vergelijkbare runs daalde de totale workertijd met circa 32% en de
+workerallocatie met circa 67%. Het hoogste D2-vluchtframe was 17,72 ms.
+De trace registreerde 17,41 ms in de voorafgaande renderaanroep en
+0,0003 ms planinstallatie. De aanbevolen volgende standaard is
+incremental met volledige publicatie. De CLI-standaard is sync met full.
 
 De dekking is lokaal. Op een verre teleportbestemming moet de eerste grove
 selectie nog beschikbaar komen. Raadpleeg docs/volumetric-lod.md voor de

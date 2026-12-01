@@ -107,6 +107,8 @@ Met `--volume-lod6 --volume-publication local` kunnen onafhankelijke meshgroepen
 
 Gebruik `--volume-planner async` om voor LOD 0–6 de solver op een worker te draaien. Deze optie werkt met beide publicatiemodi. `--volume-planner sync` is de standaard en blijft de referentie. `--async-volume-smoke` controleert onder meer workerpariteit, verouderde resultaten en de uiteindelijke selectie na beweging. [Plannerbenchmark](docs/benchmarks/2026-12-01-async-volume-planner/README.md)
 
+`--volume-planner incremental` kiest de D2-worker met cameradelta’s, een balanswerkfront en hergebruikte buurrelaties. De volledige workerplanner is beschikbaar met `async`. Gebruik `--incremental-volume-smoke` voor de pariteitstest over opeenvolgende selecties. [D2-metingen](docs/benchmarks/2026-12-01-incremental-volume-planner/README.md)
+
 ## Werelden opslaan
 
 `dotnet run` opent `saves/world.json` vanuit de projectmap. Een nieuwe wereld gebruikt seed 1337 en generator `hills`. Voxelith slaat wijzigingen automatisch op als er iets veranderd is, met ongeveer één seconde tussen schrijfpogingen. F5 start een schrijfpoging en normaal afsluiten wacht op de laatste wijzigingen. Tijdens een schrijffout toont de titelbalk een melding en geeft de console de foutdetails.

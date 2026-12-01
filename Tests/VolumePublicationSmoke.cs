@@ -7,12 +7,12 @@ namespace Voxelith.Tests;
 
 internal static class VolumePublicationSmoke
 {
-    public static int Run(bool asyncPlanning = false)
+    public static int Run(bool asyncPlanning = false, VolumePlannerVariant planner = VolumePlannerVariant.Full)
     {
         VerifyNeighboringRefinements();
-        if (asyncPlanning) VerifyPlannerSnapshots();
+        if (asyncPlanning) VerifyPlannerSnapshots(planner);
         var terrain = new Terrain(new FlatTerrain(1337), retainUnloadedEdits: true);
-        var settings = new VolumeLodSettings(128, 128, 4, LocalPublication: true, AsyncPlanning: asyncPlanning);
+        var settings = new VolumeLodSettings(128, 128, 4, LocalPublication: true, AsyncPlanning: asyncPlanning, Planner: planner);
         var pending = new Dictionary<VolumeMesh, Vertex[]>();
         var uploaded = new HashSet<VolumeMesh>();
         using var streamer = new VolumeLodStreamer(terrain, (mesh, vertices) => pending[mesh] = vertices, settings);
@@ -127,7 +127,7 @@ internal static class VolumePublicationSmoke
         return 0;
     }
 
-    private static void VerifyPlannerSnapshots()
+    private static void VerifyPlannerSnapshots(VolumePlannerVariant planner)
     {
         var bounds = new WorldBounds(-79, 111);
         var start = new SectionCoord(-4, 1, 1);
@@ -135,7 +135,7 @@ internal static class VolumePublicationSmoke
         SectionBox Box(SectionCoord center) => new(ChunkRectangle.Around(center.Column, 2), center.Y - 1, center.Y + 1);
         foreach (bool local in new[] { false, true })
         {
-            var config = new VolumeLodSettings(128, 128, 4, local, true);
+            var config = new VolumeLodSettings(128, 128, 4, local, true, planner);
             var basis = new VolumeCut(start, Box(start), bounds, false, config);
             var dirty = ImmutableHashSet.Create(basis.At(start)!.Value);
             Require(VolumeLodStreamer.VerifyWorkerPlan(basis, focus, Box(focus), bounds, config, dirty),

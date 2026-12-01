@@ -57,10 +57,10 @@ internal sealed class PublicationTrace
         if (asynchronousPlans.Count != 0)
         {
             using var sidecar = new StreamWriter(Path.Combine(path, "async-plans.csv"));
-            sidecar.WriteLine("id,topology_epoch,edit_revision,outcome,coarse,latency_ms,worker_ms,allocated_bytes,gc_ms,estimated_metadata_bytes");
+            sidecar.WriteLine("id,topology_epoch,edit_revision,outcome,coarse,latency_ms,worker_ms,allocated_bytes,gc_ms,estimated_metadata_bytes,roots_reused,leaves_reused,camera_visits,balance_visits,faces_computed,faces_reused,faces_retained,reference_face_queries,fallback");
             foreach (var plan in asynchronousPlans)
                 sidecar.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"{plan.Id},{plan.Epoch},{plan.EditRevision},{plan.Outcome},{plan.Coarse},{plan.LatencyMs:F6},{plan.WorkerMs:F6},{plan.AllocatedBytes},{plan.GcMs:F6},{plan.MetadataBytes}"));
+                    $"{plan.Id},{plan.Epoch},{plan.EditRevision},{plan.Outcome},{plan.Coarse},{plan.LatencyMs:F6},{plan.WorkerMs:F6},{plan.AllocatedBytes},{plan.GcMs:F6},{plan.MetadataBytes},{plan.ReusedRoots},{plan.ReusedLeaves},{plan.CameraVisits},{plan.BalanceVisits},{plan.FacesComputed},{plan.FacesReused},{plan.FacesRetained},{plan.ReferenceFaceQueries},{plan.Fallback}"));
         }
         using var csv = new StreamWriter(Path.Combine(path, "publication.csv"));
         csv.WriteLine("phase,seconds,frame_ms,streaming_ms,lod_plan_ms,lod_cut_ms,lod_schedule_ms,lod_results_ms," +

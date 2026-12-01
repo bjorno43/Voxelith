@@ -1,7 +1,9 @@
 namespace Voxelith.World;
 
+internal enum VolumePlannerVariant { Full, Topology, Frontier, Incremental }
+
 internal readonly record struct VolumeLodSettings(int HorizontalDistance, int VerticalDistance, int Workers,
-    bool LocalPublication = false, bool AsyncPlanning = false)
+    bool LocalPublication = false, bool AsyncPlanning = false, VolumePlannerVariant Planner = VolumePlannerVariant.Full)
 {
     public const int DefaultHorizontal = 2048;
     public const int DefaultVertical = 512;

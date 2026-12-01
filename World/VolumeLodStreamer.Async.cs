@@ -16,9 +16,28 @@ internal sealed partial class VolumeLodStreamer
         WorldBounds Bounds, VolumeLodSettings Settings, long RequestedAt);
 
     private sealed record PlanResult(PlanInput Input, Stage? Target, long MetadataBytes, long WorkerBytes,
-        double WorkerMs, double GcMs, long CompletedAt);
+        double WorkerMs, double GcMs, long CompletedAt, int ReusedRoots, int ReusedLeaves, int CameraVisits, int BalanceVisits,
+        int FacesComputed, int FacesReused, int FacesRetained, int ReferenceFaceQueries, bool Fallback);
+
+    private sealed class PlannerState
+    {
+        public VolumeTopologyPlanner? Topology;
+        public VolumePublicationIndex<VolumeFaceKeys>? Faces;
+        public long BasisEpoch = -1;
+        public VolumePublicationIndex<VolumeFaceKeys>? BasisFaces;
+        public long CachedFaceBytes;
+
+        public void Clear()
+        {
+            Topology = null;
+            Faces = BasisFaces = null;
+            BasisEpoch = -1;
+            CachedFaceBytes = 0;
+        }
+    }
 
     private Task<PlanResult>? planning;
+    private readonly PlannerState plannerState = new();
     private Request? latestRequest;
     private IEnumerator<int>? installation, maintenance;
     private PlanInput installingInput;
@@ -47,22 +66,49 @@ internal sealed partial class VolumeLodStreamer
     internal bool HasRenderWork => planning is { IsCompleted: true } || stage != null || maintenance != null;
 
     internal readonly record struct AsyncPlanEvent(long Id, long Epoch, long EditRevision, string Outcome,
-        bool Coarse, double LatencyMs, double WorkerMs, long AllocatedBytes, double GcMs, long MetadataBytes);
+        bool Coarse, double LatencyMs, double WorkerMs, long AllocatedBytes, double GcMs, long MetadataBytes,
+        int ReusedRoots, int ReusedLeaves, int CameraVisits, int BalanceVisits, int FacesComputed, int FacesReused,
+        int FacesRetained, int ReferenceFaceQueries, bool Fallback);
     internal Action<AsyncPlanEvent>? OnAsyncPlan { get; set; }
 
-    private static PlanResult Solve(PlanInput input)
+    private static PlanResult Solve(PlanInput input, PlannerState state)
     {
         long start = Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
         var gc = GC.GetTotalPauseDuration();
-        var cut = input.ReuseCut ? input.Basis! :
-            new VolumeCut(input.Request.Focus, input.Request.Detail, input.Bounds, input.Coarse, input.Settings);
+        VolumeCut? previous = state.Topology?.Cut;
+        bool fallback = false;
+        VolumeCut cut;
+        if (input.Settings.Planner != VolumePlannerVariant.Full)
+        {
+            state.Topology ??= new(input.Bounds, input.Settings);
+            try
+            {
+                cut = state.Topology.Plan(input.Request.Focus, input.Request.Detail, input.Coarse,
+                    input.Settings.Planner != VolumePlannerVariant.Topology);
+            }
+            catch (VolumeFrontierLimitException)
+            {
+                state.Clear();
+                fallback = true;
+                cut = FullCut();
+            }
+        }
+        else cut = FullCut();
+
+        var topology = state.Topology;
+        var faces = input.Settings.Planner == VolumePlannerVariant.Incremental && topology != null
+            ? new VolumeFacePlan(cut, previous, state.Faces, topology.Added, topology.Removed, input.Basis,
+                input.Epoch == state.BasisEpoch ? state.BasisFaces : null) : null;
         var target = new Stage(input.Id, input.Request, input.Coarse, input.Revision, cut);
         var dirty = input.AllDirty ? input.Basis?.Leaves : input.Dirty;
         if (input.Settings.LocalPublication && !input.Coarse && input.Basis != null)
         {
+            VolumePlanMetrics metrics = default;
+            bool useDelta = topology != null && previous != null && ReferenceEquals(previous, input.Basis);
             target.Groups = VolumePublication.Plan(input.Basis, cut,
                 (dirty ?? Enumerable.Empty<VolumeBrick>()).Where(brick =>
-                    input.Basis.Leaves.Contains(brick) && cut.Leaves.Contains(brick)), input.Request.Focus);
+                    input.Basis.Leaves.Contains(brick) && cut.Leaves.Contains(brick)), input.Request.Focus,
+                ref metrics, faces, useDelta ? topology!.Added : null, useDelta ? topology!.Removed : null);
             foreach (var group in target.Groups)
                 foreach (var brick in group.After)
                 {
@@ -81,8 +127,11 @@ internal sealed partial class VolumeLodStreamer
                     if (cut.Leaves.Contains(brick))
                     {
                         affected.Add(brick);
-                        foreach (var face in cut.Neighbors(brick))
-                            affected.UnionWith(face);
+                        if (faces == null)
+                            foreach (var face in cut.Neighbors(brick))
+                                affected.UnionWith(face);
+                        else
+                            foreach (var neighbor in faces.Get(cut, brick).All) affected.Add(neighbor);
                     }
                 work = affected;
                 var ordered = affected.OrderBy(brick => VolumePublication.Priority(brick, input.Request.Focus)).ToArray();
@@ -100,20 +149,66 @@ internal sealed partial class VolumeLodStreamer
         // Account conservatively for retained cut indexes, entry slots and ordered neighbor/group arrays.
         long metadata = 512L * cut.Leaves.Count + 64L * (input.Basis?.Leaves.Count ?? 0) +
             64L * input.Dirty.Count;
+        metadata += (topology?.MetadataEstimate ?? 0) + state.CachedFaceBytes;
+        if (faces != null) target.CompactNeighbors = new(target.Ordered.Length);
         foreach (var brick in target.Ordered)
         {
             if (metadata > PlanMetadataLimit)
                 break;
-            var neighbors = cut.Neighbors(brick);
-            metadata += 288 + 16 * neighbors.Sum(face => face.Length);
-            target.NeighborKeys.Add(brick, neighbors);
+            if (faces != null)
+            {
+                var packed = faces.Get(cut, brick);
+                metadata += 96 + 16 * packed.Count;
+                target.CompactNeighbors!.Add(brick, packed);
+            }
+            else
+            {
+                var neighbors = cut.Neighbors(brick);
+                metadata += 288 + 16 * neighbors.Sum(face => face.Length);
+                target.NeighborKeys.Add(brick, neighbors);
+            }
+        }
+        if (faces != null)
+        {
+            // Capacity includes sparsely populated cache pages and up to four keys per face.
+            var reusable = faces.Seal();
+            var published = faces.SealBasis();
+            long retained = 512L * (reusable.Count + (published?.Count ?? 0));
+            metadata += Math.Max(0, retained - state.CachedFaceBytes);
+            state.CachedFaceBytes = retained;
+            state.Faces = reusable;
+            // A hybrid cut can carry its render entry index. Keep only the epoch and packed keys.
+            state.BasisEpoch = input.Epoch;
+            state.BasisFaces = published;
         }
         if (metadata <= PlanMetadataLimit)
             target.Entries = new(target.Groups == null ? cut.Leaves.Count : target.Ordered.Length);
+        else
+        {
+            state.Clear();
+            if (input.Settings.Planner != VolumePlannerVariant.Full)
+            {
+                var reference = Solve(input with { Settings = input.Settings with { Planner = VolumePlannerVariant.Full } }, state);
+                return reference with
+                {
+                    Input = input, Fallback = true,
+                    WorkerBytes = GC.GetAllocatedBytesForCurrentThread() - bytes,
+                    WorkerMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+                    GcMs = (GC.GetTotalPauseDuration() - gc).TotalMilliseconds
+                };
+            }
+        }
         long end = Stopwatch.GetTimestamp();
         return new(input, metadata <= PlanMetadataLimit ? target : null, metadata,
             GC.GetAllocatedBytesForCurrentThread() - bytes, Stopwatch.GetElapsedTime(start, end).TotalMilliseconds,
-            (GC.GetTotalPauseDuration() - gc).TotalMilliseconds, end);
+            (GC.GetTotalPauseDuration() - gc).TotalMilliseconds, end, topology?.RootsReused ?? 0,
+            previous == null || topology == null ? 0 : cut.Leaves.Count - topology.Added.Count,
+            topology?.CameraVisits ?? 0, topology?.BalanceVisits ?? 0, faces?.Computed ?? 0,
+            faces?.Reused ?? 0, faces?.Retained ?? 0,
+            input.ReuseCut && topology == null ? 0 : cut.ReferenceFaceQueries, fallback);
+
+        VolumeCut FullCut() => input.ReuseCut ? input.Basis! :
+            new(input.Request.Focus, input.Request.Detail, input.Bounds, input.Coarse, input.Settings);
     }
 
     private void TickAsync(Request request, int pending, int available, Func<VolumeMesh, bool> uploaded, ref FramePhases phases)
@@ -273,7 +368,7 @@ internal sealed partial class VolumeLodStreamer
                     activeCut, activeCut != null && activeRequest == desired && activeCoarse == coarse &&
                         (settings!.Value.LocalPublication && !coarse || asyncEdits.Count != 0),
                     asyncEdits, allGridsDirty, terrain.Bounds, settings!.Value, Stopwatch.GetTimestamp());
-                planning = Task.Run(() => Solve(input));
+                planning = Task.Run(() => Solve(input, plannerState));
             }
             break;
         }
@@ -303,7 +398,10 @@ internal sealed partial class VolumeLodStreamer
         long end = result?.CompletedAt ?? Stopwatch.GetTimestamp();
         OnAsyncPlan?.Invoke(new(input.Id, input.Epoch, input.Revision, outcome, input.Coarse,
             Stopwatch.GetElapsedTime(input.RequestedAt, end).TotalMilliseconds, result?.WorkerMs ?? 0,
-            result?.WorkerBytes ?? 0, result?.GcMs ?? 0, metadata));
+            result?.WorkerBytes ?? 0, result?.GcMs ?? 0, metadata, result?.ReusedRoots ?? 0,
+            result?.ReusedLeaves ?? 0, result?.CameraVisits ?? 0, result?.BalanceVisits ?? 0, result?.FacesComputed ?? 0,
+            result?.FacesReused ?? 0, result?.FacesRetained ?? 0, result?.ReferenceFaceQueries ?? 0,
+            result?.Fallback ?? false));
     }
 
     private IEnumerable<int> Install(Stage target)
@@ -598,14 +696,24 @@ internal sealed partial class VolumeLodStreamer
         var groups = settings.LocalPublication
             ? VolumePublication.Plan(basis, expected, dirty.Where(expected.Leaves.Contains), focus) : null;
         var input = new PlanInput(1, 1, 1, new(focus, detail), false, basis, false, dirty, false, bounds, settings, 0);
-        var plan = Task.Run(() => Solve(input)).GetAwaiter().GetResult().Target!;
+        var plan = Task.Run(() => Solve(input, new())).GetAwaiter().GetResult().Target!;
         if (!expected.Leaves.SetEquals(plan.Cut.Leaves) || (groups == null) != (plan.Groups == null))
             return false;
         if (groups != null && (groups.Length != plan.Groups!.Length ||
             groups.Zip(plan.Groups).Any(pair => !pair.First.Before.SequenceEqual(pair.Second.Before) ||
                 !pair.First.After.SequenceEqual(pair.Second.After))))
             return false;
-        return plan.Ordered.All(brick => expected.Neighbors(brick).Zip(plan.NeighborKeys[brick])
-            .All(pair => pair.First.SequenceEqual(pair.Second)));
+        foreach (var brick in plan.Ordered)
+        {
+            var sides = expected.Neighbors(brick);
+            if (plan.CompactNeighbors is { } compact)
+            {
+                for (int side = 0; side < sides.Length; side++)
+                    if (!compact[brick].Face(side).SequenceEqual(sides[side])) return false;
+            }
+            else if (!sides.Zip(plan.NeighborKeys[brick]).All(pair => pair.First.SequenceEqual(pair.Second)))
+                return false;
+        }
+        return true;
     }
 }

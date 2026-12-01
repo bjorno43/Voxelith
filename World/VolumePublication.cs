@@ -19,17 +19,20 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
     }
 
     public static VolumePublication[] Plan(VolumeCut? current, VolumeCut target,
-        IEnumerable<VolumeBrick> changedGrids, SectionCoord focus, ref VolumePlanMetrics metrics)
+        IEnumerable<VolumeBrick> changedGrids, SectionCoord focus, ref VolumePlanMetrics metrics,
+        VolumeFacePlan? faces = null, IReadOnlySet<VolumeBrick>? addedLeaves = null,
+        IReadOnlySet<VolumeBrick>? removedLeaves = null)
     {
         var phase = metrics.Start();
         var old = current?.Leaves;
         var next = target.Leaves;
-        var removed = old?.Where(brick => !next.Contains(brick)).ToHashSet() ?? [];
-        var added = next.Where(brick => old?.Contains(brick) != true).ToHashSet();
+        var removed = removedLeaves ?? old?.Where(brick => !next.Contains(brick)).ToHashSet() ?? [];
+        var added = addedLeaves ?? next.Where(brick => old?.Contains(brick) != true).ToHashSet();
         if (metrics.Enabled) metrics.RetainedLeaves += next.Count - added.Count;
         metrics.Membership.End(phase);
         phase = metrics.Start();
         var parents = new Dictionary<VolumeBrick, VolumeBrick>();
+        var compact = faces == null ? null : new CompactComponents();
 
         VolumeBrick Root(VolumeBrick brick)
         {
@@ -50,6 +53,11 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
 
         void Link(VolumeBrick a, VolumeBrick b)
         {
+            if (compact != null)
+            {
+                compact.Link(a, b);
+                return;
+            }
             var left = Root(a);
             var right = Root(b);
             if (left != right)
@@ -58,8 +66,15 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
 
         void IncludeFaces(VolumeBrick brick, VolumeCut cut, ref VolumePlanMetrics stats)
         {
-            Root(brick);
+            if (compact != null) compact.Index(brick);
+            else Root(brick);
             var lookup = stats.Start();
+            if (faces != null)
+            {
+                var packed = faces.Get(cut, brick);
+                foreach (var neighbor in packed.All) Link(brick, neighbor);
+                return;
+            }
             var neighbors = cut.Neighbors(brick);
             stats.GraphNeighbors.End(lookup);
             if (stats.Enabled) stats.GraphNeighborQueries++;
@@ -89,13 +104,64 @@ internal sealed class VolumePublication(VolumeBrick[] before, VolumeBrick[] afte
 
         metrics.Dependencies.End(phase);
         phase = metrics.Start();
-        var components = parents.Keys.ToArray().GroupBy(Root).Select(component => component.OrderBy(
-            brick => Priority(brick, focus)).ToArray()).OrderBy(component => Priority(component[0], focus));
+        IEnumerable<IEnumerable<VolumeBrick>> connected = compact == null
+            ? parents.Keys.ToArray().GroupBy(Root) : compact.Groups();
+        var components = connected.Select(component => component.OrderBy(brick => Priority(brick, focus)).ToArray())
+            .OrderBy(component => Priority(component[0], focus));
         var result = components.Select(component => new VolumePublication(
             component.Where(brick => old?.Contains(brick) == true).ToArray(),
             component.Where(next.Contains).ToArray())).ToArray();
         metrics.Groups.End(phase);
         return result;
+    }
+
+    private sealed class CompactComponents
+    {
+        private readonly Dictionary<VolumeBrick, int> indices = [];
+        private readonly List<int> parents = [];
+        private readonly List<int> sizes = [];
+
+        public int Index(VolumeBrick brick)
+        {
+            if (indices.TryGetValue(brick, out int index)) return index;
+            index = parents.Count;
+            indices.Add(brick, index);
+            parents.Add(index);
+            sizes.Add(1);
+            return index;
+        }
+
+        private int Root(int index)
+        {
+            while (parents[index] != index)
+            {
+                int parent = parents[index];
+                parents[index] = parents[parent];
+                index = parent;
+            }
+            return index;
+        }
+
+        public void Link(VolumeBrick a, VolumeBrick b)
+        {
+            int left = Root(Index(a)), right = Root(Index(b));
+            if (left == right) return;
+            if (sizes[left] < sizes[right]) (left, right) = (right, left);
+            parents[right] = left;
+            sizes[left] += sizes[right];
+        }
+
+        public IEnumerable<IEnumerable<VolumeBrick>> Groups()
+        {
+            var groups = new Dictionary<int, List<VolumeBrick>>();
+            foreach (var (brick, index) in indices)
+            {
+                int root = Root(index);
+                if (!groups.TryGetValue(root, out var group)) groups.Add(root, group = []);
+                group.Add(brick);
+            }
+            return groups.Values;
+        }
     }
 
     public static (long Distance, int Level, int Y, int Z, int X) Priority(VolumeBrick brick, SectionCoord focus)

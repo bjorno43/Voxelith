@@ -19,6 +19,8 @@ if (args is ["--publication-smoke"])
     return VolumePublicationSmoke.Run();
 if (args is ["--async-volume-smoke"])
     return VolumePublicationSmoke.Run(asyncPlanning: true);
+if (args is ["--incremental-volume-smoke"])
+    return IncrementalVolumeSmoke.Run();
 if (args is ["--alpine-smoke"])
     return AlpineSmoke.Run();
 if (args is ["--planner-smoke"])
@@ -53,15 +55,24 @@ if (verticalArgument >= 0)
     args = [.. args[..verticalArgument], .. args[(verticalArgument + 2)..]];
 }
 bool asyncPlanning = false;
+VolumePlannerVariant planner = VolumePlannerVariant.Full;
 int plannerArgument = Array.IndexOf(args, "--volume-planner");
 if (plannerArgument >= 0)
 {
-    if (plannerArgument + 1 >= args.Length || args[plannerArgument + 1] is not ("sync" or "async"))
+    if (plannerArgument + 1 >= args.Length || args[plannerArgument + 1] is not
+        ("sync" or "async" or "topology" or "frontier" or "incremental"))
     {
-        Console.Error.WriteLine("--volume-planner expects sync or async.");
+        Console.Error.WriteLine("--volume-planner expects sync, async, topology, frontier or incremental.");
         return 2;
     }
-    asyncPlanning = args[plannerArgument + 1] == "async";
+    asyncPlanning = args[plannerArgument + 1] != "sync";
+    planner = args[plannerArgument + 1] switch
+    {
+        "topology" => VolumePlannerVariant.Topology,
+        "frontier" => VolumePlannerVariant.Frontier,
+        "incremental" => VolumePlannerVariant.Incremental,
+        _ => VolumePlannerVariant.Full
+    };
     args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
 }
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
@@ -94,7 +105,7 @@ if (volumeOptIn >= 0)
             VolumeLodSettings.DefaultVertical, out int vertical) ||
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
-    volumeSettings = new(horizontal, vertical, jobs, localPublication, asyncPlanning);
+    volumeSettings = new(horizontal, vertical, jobs, localPublication, asyncPlanning, planner);
 }
 if (args is ["--volume-sight"])
 {
@@ -115,7 +126,7 @@ if (args is ["--compat-benchmark", "hills" or "flat" or "alpine", "legacy" or "v
         return 2;
     }
     return LegacyVolumeBenchmark.Run(seed, args[1], args[2] == "volume", detailRadius, verticalRadius,
-        args.Length == 4, localPublication, asyncPlanning);
+        args.Length == 4, localPublication, asyncPlanning, planner);
 }
 if ((publicationArgument >= 0 || plannerArgument >= 0) && !volumeSettings.HasValue)
 {
@@ -201,7 +212,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");
-    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async]");
+    Console.Error.WriteLine("Volumetric opt-in: --volume-lod6 [--lod-horizontal <voxels>] [--lod-vertical <voxels>] [--volume-jobs <workers>] [--volume-publication full|local] [--volume-planner sync|async|topology|frontier|incremental]");
     Console.Error.WriteLine("Test modes: --smoke | --section-smoke | --vertical-smoke | --volume-smoke | --planner-smoke | --stream-smoke | --save-smoke | --vulkan-lifetime-smoke | --benchmark | --stream-benchmark | --lod-benchmark [unculled|cpu|gpu|verify]");
     Console.Error.WriteLine("Profiler benchmark: --profiler-benchmark <off|overlay|capture|both> [30|60|100|uncapped [gpu|verify]] [--detail-radius <chunks>] [--streaming-study] [--streaming-stage <reference|detail|lod|batched>]");
     return 2;

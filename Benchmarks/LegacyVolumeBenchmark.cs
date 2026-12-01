@@ -10,7 +10,7 @@ using Voxelith.World;
 namespace Voxelith.Benchmarks;
 
 internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool volumetric, int horizontalRadius,
-    int verticalRadius, bool verify, bool localPublication, bool asyncPlanning)
+    int verticalRadius, bool verify, bool localPublication, bool asyncPlanning, VolumePlannerVariant planner)
 {
     private const float LegSeconds = 3;
     private const int HorizontalDistance = 2048;
@@ -52,8 +52,10 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private long uploads;
 
     public static int Run(int seed, string generator, bool volumetric, int horizontalRadius, int verticalRadius,
-        bool verify = false, bool localPublication = false, bool asyncPlanning = false) =>
-        new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify, localPublication, asyncPlanning).Execute();
+        bool verify = false, bool localPublication = false, bool asyncPlanning = false,
+        VolumePlannerVariant planner = VolumePlannerVariant.Full) =>
+        new LegacyVolumeBenchmark(seed, generator, volumetric, horizontalRadius, verticalRadius, verify, localPublication,
+            asyncPlanning, planner).Execute();
 
     private int Execute()
     {
@@ -81,7 +83,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         using var oldNear = volumetric ? null : new TerrainStreamer(terrain, PublishColumn, oldLod!.Invalidate,
             incremental: true, batched: true);
         using var newLod = volumetric ? new VolumeLodStreamer(terrain, PublishVolume,
-            Coverage with { LocalPublication = localPublication, AsyncPlanning = asyncPlanning }) : null;
+            Coverage with { LocalPublication = localPublication, AsyncPlanning = asyncPlanning, Planner = planner }) : null;
         if (newLod != null) newLod.OnAsyncPlan = publicationTrace.RecordAsyncPlan;
         using var newNear = volumetric ? new SectionStreamer(terrain, null) : null;
         oldNear?.SetDetailRadius(horizontalRadius);
@@ -308,7 +310,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
     private void Save(VulkanRenderer graphics)
     {
         string mode = volumetric ? localPublication ? "volume-local" : "volume" : "legacy";
-        if (asyncPlanning) mode += "-async";
+        if (asyncPlanning) mode += planner == VolumePlannerVariant.Full ? "-async" : $"-{planner.ToString().ToLowerInvariant()}";
         string path = Path.GetFullPath(Path.Combine("artifacts", "benchmarks",
             $"compat-{generator}-{mode}-{(verify ? "verify-" : "")}{horizontalRadius}-{verticalRadius}-{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}"));
         Directory.CreateDirectory(path);

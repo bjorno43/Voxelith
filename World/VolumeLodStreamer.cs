@@ -50,6 +50,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         public Dictionary<VolumeBrick, VolumePublication> GroupByBrick { get; } = [];
         public Queue<VolumeBrick> MeshQueue { get; } = new();
         public Dictionary<VolumeBrick, VolumeBrick[][]> NeighborKeys { get; } = [];
+        public Dictionary<VolumeBrick, VolumeFaceKeys>? CompactNeighbors;
 
         public void Prepare(Dictionary<VolumeBrick, VolumeGrid> grids, IEnumerable<VolumeBrick> work)
         {
@@ -379,6 +380,11 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             var brick = target.Ordered[target.MeshIndex++];
             var grid = grids[brick];
             var lookup = metrics.Start();
+            if (grid.State != SectionState.Empty && target.CompactNeighbors is { } compact)
+            {
+                ScheduleMesh(target, grid, null, compact[brick]);
+                continue;
+            }
             var neighbors = grid.State == SectionState.Empty ? [] :
                 target.NeighborKeys.TryGetValue(brick, out var saved) ? saved : target.Cut.Neighbors(brick);
             metrics.ScheduledNeighbors.End(lookup);
@@ -394,6 +400,15 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         while (InFlight < WorkLimit && visits-- > 0)
         {
             var brick = target.MeshQueue.Dequeue();
+            if (target.CompactNeighbors is { } compact)
+            {
+                var packed = compact[brick];
+                if (grids.TryGetValue(brick, out var own) && (own.State == SectionState.Empty || HaveNeighbors(packed)))
+                    ScheduleMesh(target, own, null, packed);
+                else
+                    target.MeshQueue.Enqueue(brick);
+                continue;
+            }
             var keys = target.NeighborKeys[brick];
             if (grids.TryGetValue(brick, out var grid) &&
                 (grid.State == SectionState.Empty || keys.All(side => side.All(grids.ContainsKey))))
@@ -403,7 +418,14 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         }
     }
 
-    private void ScheduleMesh(Stage target, VolumeGrid grid, VolumeBrick[][] keys)
+    private bool HaveNeighbors(VolumeFaceKeys keys)
+    {
+        foreach (var brick in keys.All)
+            if (!grids.ContainsKey(brick)) return false;
+        return true;
+    }
+
+    private void ScheduleMesh(Stage target, VolumeGrid grid, VolumeBrick[][]? keys, VolumeFaceKeys packed = default)
     {
         var brick = grid.Brick;
         if (grid.State == SectionState.Empty)
@@ -412,12 +434,26 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             return;
         }
 
-        var neighbors = keys.Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
+        var neighbors = keys == null ? ResolveNeighbors(packed) :
+            keys.Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
         if (active.TryGetValue(brick, out var old) && ReferenceEquals(grid, old.Grid) &&
             SameNeighbors(neighbors, old.Neighbors))
             target.Add(brick, old);
         else
             meshing.Add(new(target.Id, grid, neighbors, Task.Run(() => VolumeSeams.Build(grid, neighbors))));
+    }
+
+    private VolumeGrid[][] ResolveNeighbors(VolumeFaceKeys keys)
+    {
+        var neighbors = new VolumeGrid[Mesher.DirectionCount][];
+        for (int side = 0; side < neighbors.Length; side++)
+        {
+            var face = keys.Face(side);
+            var resolved = face.Length == 0 ? [] : new VolumeGrid[face.Length];
+            for (int index = 0; index < face.Length; index++) resolved[index] = grids[face[index]];
+            neighbors[side] = resolved;
+        }
+        return neighbors;
     }
 
     private static bool SameNeighbors(VolumeGrid[][] a, VolumeGrid[][] b)
