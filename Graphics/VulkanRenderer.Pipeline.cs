@@ -35,10 +35,15 @@ internal sealed unsafe partial class VulkanRenderer
         };
         Check(vk.CreatePipelineLayout(device, &layoutInfo, null, out layout), "Create pipeline layout");
 
+        string palette = (textured ? "#define TEXTURED_TERRAIN 1\n" : "") +
+            FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n");
         pipeline = CreateGraphicsPipeline(colorFormat, vertexCode ??= CompileShader(
             SharedTerrain ? "terrain-batched.vert.glsl" : "terrain.vert.glsl", ShaderKind.VertexShader),
-            fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
-                (textured ? "#define TEXTURED_TERRAIN 1\n" : "") + FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n")), overlay: false);
+            fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette), overlay: false);
+        if (lighting != null)
+            lightPipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
+                lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n"),
+                overlay: false);
     }
 
     private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[] fragmentSpirv, bool overlay)

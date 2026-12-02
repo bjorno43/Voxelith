@@ -28,6 +28,31 @@ vec4 materialColor(uint slot, uint face) {
 }
 /* END_MATERIAL_TABLE */
 
+#ifdef POINT_LIGHTS
+struct PointLight { vec4 positionInvRange2; vec4 radiance; };
+layout(std140, set=0, binding=3) uniform LightFrame {
+    ivec4 originCount;
+    vec4 environment;
+    PointLight sources[64];
+} lightFrame;
+layout(std430, set=0, binding=4) readonly buffer Emission { vec4 value[]; } emissionTable;
+
+vec3 directLight(vec3 normal) {
+    vec3 surface = vec3(chunkOrigin - lightFrame.originCount.xyz) + localPosition;
+    vec3 sum = vec3(0);
+    int count = min(lightFrame.originCount.w, 64);
+    for (int i = 0; i < count; ++i) {
+        PointLight light = lightFrame.sources[i];
+        vec3 delta = light.positionInvRange2.xyz - surface;
+        float d2 = dot(delta, delta);
+        float window = max(0.0, 1.0 - d2 * light.positionInvRange2.w);
+        float cosine = max(0.0, dot(delta, normal)) * inversesqrt(max(d2, 1e-8));
+        sum += light.radiance.rgb * (cosine * window * window / (1.0 + d2));
+    }
+    return sum;
+}
+#endif
+
 #ifdef TEXTURED_TERRAIN
 layout(set=0, binding=1) uniform sampler2DArray albedo;
 layout(std430, set=0, binding=2) readonly buffer FaceLayers { uint layers[]; };
@@ -97,6 +122,9 @@ void main() {
     float detail = 1.0 - smoothstep(.25, .8, pixelFootprint / cellSize);
     float variation = level == 0u ? .08 : .035;
     color *= 1.0 + (2.0 * tint - 1.0) * detail * variation;
+#ifdef POINT_LIGHTS
+    vec3 albedo = color;
+#endif
 #ifdef VOXEL_AO_STRENGTH
     float aoStrength = float(VOXEL_AO_STRENGTH);
 #ifdef VOXEL_AO_FADE
@@ -111,5 +139,9 @@ void main() {
 #endif
     float depth = 1.0 / gl_FragCoord.w;
     float haze = .38 * smoothstep(320.0, 2220.0, depth);
-    outColor = vec4(mix(color * faceLight[direction], vec3(.30, .54, .77), haze), 1.0);
+    vec3 shaded = color * faceLight[direction];
+#ifdef POINT_LIGHTS
+    shaded = shaded * lightFrame.environment.x + albedo * directLight(faceNormal[direction]) + emissionTable.value[material].rgb;
+#endif
+    outColor = vec4(mix(shaded, vec3(.30, .54, .77), haze), 1.0);
 }

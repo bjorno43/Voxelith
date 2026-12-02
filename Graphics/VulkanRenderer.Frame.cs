@@ -252,6 +252,7 @@ internal sealed unsafe partial class VulkanRenderer
             PrepareOverlay(overlay);
             phases.OverlayPrepare.End(phase);
         }
+        if (lighting != null) UploadLights();
         long uploadEnd = timed ? Stopwatch.GetTimestamp() : 0;
 
         uint imageIndex = 0;
@@ -396,7 +397,7 @@ internal sealed unsafe partial class VulkanRenderer
             PDepthAttachment = &depth
         };
         vk.CmdBeginRendering(commandBuffer, &rendering);
-        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, pipeline);
+        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, lighting?.Enabled == true ? lightPipeline : pipeline);
         var table = materialSet;
         vk.CmdBindDescriptorSets(commandBuffer, PipelineBindPoint.Graphics, layout, 0, 1, &table, 0, null);
         var viewport = new Viewport(0, 0, extent.Width, extent.Height, 0, 1);
@@ -584,6 +585,8 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void DestroySwapchain()
     {
+        if (lightPipeline.Handle != 0) vk.DestroyPipeline(device, lightPipeline, null);
+        lightPipeline = default;
         if (pipeline.Handle != 0)
             vk.DestroyPipeline(device, pipeline, null);
         if (layout.Handle != 0)

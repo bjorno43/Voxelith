@@ -25,6 +25,8 @@ internal sealed record FaceTextures(string? East = null, string? West = null, st
 
 internal readonly record struct MaterialDefinition(string Name, Vector3 Top, Vector3 Side, Vector3 Bottom, bool LandscapeTint = false, FaceTextures? Textures = null)
 {
+    public Vector3 Emission { get; init; }
+
     public MaterialDefinition(string name, Vector3 color, bool landscapeTint = false, FaceTextures? textures = null)
         : this(name, color, color, color, landscapeTint, textures) { }
 }
@@ -62,6 +64,9 @@ internal sealed class MaterialRegistry
         {
             if (index == 0) return new Entry(0, key, new("Air", Vector3.Zero), false, 0);
             bool present = installed.TryGetValue(key, out var definition);
+            if (present && !(definition.Emission.X is >= 0 and <= 10000 &&
+                definition.Emission.Y is >= 0 and <= 10000 && definition.Emission.Z is >= 0 and <= 10000))
+                throw new InvalidDataException($"Invalid linear emission for {key}.");
             if (present && definition.Textures is { } textures)
                 for (int face = 0; face < 6; face++)
                     if (textures[face] is { } asset) ValidateKey(asset);

@@ -41,18 +41,35 @@ internal sealed unsafe partial class VulkanRenderer
             rows[written++] = new(new(d.Top, tint), new(d.Side, tint), new(d.Bottom, tint));
         }
         if (textured) CreateTextures(properties.Limits);
-        DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[3];
+        DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[5];
         bindings[0] = new(0, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
         bindings[1] = new(1, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
         bindings[2] = new(2, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
+        uint bindingCount = textured ? 3u : 1u;
+        uint storageCount = textured ? 2u : 1u;
+        if (lighting != null)
+        {
+            if (properties.Limits.MaxUniformBufferRange < PointLightFrame.BufferBytes ||
+                properties.Limits.MaxPerStageDescriptorStorageBuffers < storageCount + 1)
+                throw new NotSupportedException("Point light buffer exceeds device limits.");
+            lightBuffer = CreateMappedBuffer(PointLightFrame.BufferBytes, BufferUsageFlags.UniformBufferBit);
+            emissionTable = CreateMappedBuffer((ulong)materials.RenderSlotCount * 16, BufferUsageFlags.StorageBufferBit, checkBudget: true);
+            var emission = new Span<Vector4>((void*)emissionTable.Address, materials.RenderSlotCount);
+            foreach (ref readonly var entry in materials.Entries) emission[(int)entry.GpuSlot] = new(entry.Definition.Emission, 0);
+            bindings[bindingCount++] = new(3, DescriptorType.UniformBuffer, 1, ShaderStageFlags.FragmentBit);
+            bindings[bindingCount++] = new(4, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
+            storageCount++;
+        }
         var layoutInfo = new DescriptorSetLayoutCreateInfo { SType = StructureType.DescriptorSetLayoutCreateInfo,
-            BindingCount = textured ? 3u : 1u, PBindings = bindings };
+            BindingCount = bindingCount, PBindings = bindings };
         Check(vk.CreateDescriptorSetLayout(device, &layoutInfo, null, out materialSetLayout), "Create material layout");
-        DescriptorPoolSize* sizes = stackalloc DescriptorPoolSize[2];
-        sizes[0] = new(DescriptorType.StorageBuffer, textured ? 2u : 1u);
-        sizes[1] = new(DescriptorType.CombinedImageSampler, 1);
+        DescriptorPoolSize* sizes = stackalloc DescriptorPoolSize[3];
+        uint sizeCount = 1;
+        sizes[0] = new(DescriptorType.StorageBuffer, storageCount);
+        if (textured) sizes[sizeCount++] = new(DescriptorType.CombinedImageSampler, 1);
+        if (lighting != null) sizes[sizeCount++] = new(DescriptorType.UniformBuffer, 1);
         var pool = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo,
-            MaxSets = 1, PoolSizeCount = textured ? 2u : 1u, PPoolSizes = sizes };
+            MaxSets = 1, PoolSizeCount = sizeCount, PPoolSizes = sizes };
         Check(vk.CreateDescriptorPool(device, &pool, null, out materialPool), "Create material pool");
         var layoutCopy = materialSetLayout;
         var allocate = new DescriptorSetAllocateInfo { SType = StructureType.DescriptorSetAllocateInfo,
@@ -62,6 +79,19 @@ internal sealed unsafe partial class VulkanRenderer
         var write = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = materialSet,
             DescriptorCount = 1, DescriptorType = DescriptorType.StorageBuffer, PBufferInfo = &buffer };
         vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+        if (lighting != null)
+        {
+            var frame = new DescriptorBufferInfo(lightBuffer.Buffer, 0, lightBuffer.Bytes);
+            write.DstBinding = 3;
+            write.DescriptorType = DescriptorType.UniformBuffer;
+            write.PBufferInfo = &frame;
+            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+            var emission = new DescriptorBufferInfo(emissionTable.Buffer, 0, emissionTable.Bytes);
+            write.DstBinding = 4;
+            write.DescriptorType = DescriptorType.StorageBuffer;
+            write.PBufferInfo = &emission;
+            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+        }
         if (textured)
         {
             var image = new DescriptorImageInfo(albedoSampler, albedoView, ImageLayout.ShaderReadOnlyOptimal);
@@ -81,6 +111,8 @@ internal sealed unsafe partial class VulkanRenderer
     {
         if (materialPool.Handle != 0) vk.DestroyDescriptorPool(device, materialPool, null);
         if (materialSetLayout.Handle != 0) vk.DestroyDescriptorSetLayout(device, materialSetLayout, null);
+        DestroyMappedBuffer(lightBuffer);
+        DestroyMappedBuffer(emissionTable);
         DestroyTextures();
         DestroyMappedBuffer(materialTable);
     }

@@ -12,6 +12,11 @@ try { ao = VoxelAo.Parse(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--point-light-smoke"]) return PointLightChecks.Contracts();
+if (args is ["--point-light-demo"]) return PointLightDemo.Run(ao);
+if (args is ["--point-light-study", "reference" or "gpu" or "cpu" or "legacy" or "verify", _, ..] &&
+    (args.Length == 3 || args is [_, _, _, "large"] or [_, "reference", _, "extreme"] or [_, "gpu" or "cpu", _, "reverse"]))
+    return PointLightDemo.Run(ao, args[2], args[1], args.Length == 4 ? args[3] : "");
 #if VOXEL_AO_PILOT
 if (args is ["--ao-study", .. var aoOptions]) return AoStudy.Run(aoOptions);
 #endif
@@ -309,6 +314,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
     Console.Error.WriteLine("Voxel AO: --volume-lod6 --ao on|off [--ao-radius 16..96] [--ao-strength 0..1] [--ao-masks 0..4096]. F8 toggles shading.");
     Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
     Console.Error.WriteLine("Alpine vertical flight: --alpine-altitude-flight <output.csv> [--textures on|off].");
+    Console.Error.WriteLine("Point light pilot: --point-light-demo | --point-light-smoke | --point-light-study gpu|cpu|verify|legacy|reference <directory>.");
     Console.Error.WriteLine("Texture tests: --texture-smoke cpu|gpu|verify|legacy, --texture-benchmark cpu|gpu, --texture-preview <output.ppm>.");
     Console.Error.WriteLine("Interactive materials: --materials <catalog.json> [--place-material <namespace:key>]. New worlds with a catalog use v3.");
     Console.Error.WriteLine("Material saves: --convert-save <v1-or-v2-file> <new-v3-file> [--legacy-material-map <json>] | --material-save-smoke");

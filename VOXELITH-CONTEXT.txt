@@ -104,7 +104,7 @@ AoPilot bij 1920 × 1080 en 3440 × 1420. De extra startgeometrie liep van
 GPU-tijd toe. Het benchmarkverslag bevat de bronkosten, edit-to-present,
 GPU-beelden en helderheidsuitschieters. De geopende Release-demo en de
 geautomatiseerde controles zijn geverifieerd. De handmatige visuele
-acceptatie staat open. Houd AO voorlopig opt-in. Voor meetdata en reproductie:
+acceptatie stond bij het integratiecheckpoint nog open. Houd AO voorlopig opt-in. Voor meetdata en reproductie:
 docs/benchmarks/2026-12-02-ao-integratie/README.md
 De oorspronkelijke AoPilot blijft in docs/benchmarks/2026-12-02-voxel-ao/README.md.
 
@@ -121,6 +121,20 @@ In de volle verticale wereld wordt 49 begrensd tot 48, op Alpine blijft
 zonder AO. Het bronbudget is nog steeds conservatief en AO blijft opt-in.
 Meetmatrix, beperkingen en reproduceerbare route:
 docs/benchmarks/2026-12-02-ao-acceptatie/README.md.
+Bjorn heeft de technische AO-mijlpaal in c21f5ee geaccepteerd. AO blijft opt-in.
+
+De eerste puntlichtproef is een aparte interactieve hal: --point-light-demo.
+WASD en pijlen bedienen de camera, E/Q de hoogte, L de referentiepipeline,
+F de cameralamp, T de fakkel, C de kleurbronnen en [ ] het omgevingslicht.
+De engine bewaart positie, lineaire kleur, intensiteit en bereik per licht-ID.
+De optionele Vulkan-pipeline gebruikt maximaal 64 camera-relatieve records,
+standaard 32. Emissie wordt per materiaalslot gelezen en AO geldt voor ambient.
+Er is nog geen lichtocclusie. Bij 512 kandidaten kostten 8/32/64 geselecteerde
+bronnen op de RTX 2070 SUPER gemiddeld 0,203/0,514/0,948 ms GPU-tijd in de
+hal op 1080p. Elke timingsrun met licht verplaatste een bron 2.640 keer met
+nul nieuwe terreinmeshes. De reguliere wereldmodus en saves blijven op het
+bestaande renderpad. Ontwerp, beperkingen en reproductie staan in
+docs/puntlichten.md en docs/benchmarks/2026-12-02-puntlichten/README.md.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

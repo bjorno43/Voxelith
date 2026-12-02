@@ -56,8 +56,9 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private bool GpuCulling => TerrainMode is TerrainRenderMode.Gpu or TerrainRenderMode.Verify;
 
     public VulkanRenderer(IWindow window, MaterialRegistry materials, int terrainHeight, Vertex[] screenReticle, bool measure = false, TerrainRenderMode terrainMode = TerrainRenderMode.Legacy,
-        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false, bool defaultTextures = false, VoxelAo? voxelAo = null)
+        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false, bool defaultTextures = false, VoxelAo? voxelAo = null, PointLightFrame? lighting = null)
     {
+        this.lighting = lighting;
         ao = voxelAo;
         AoStrength = ao?.Strength ?? 0;
         AoRadius = ao?.Radius ?? 0;

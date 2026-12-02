@@ -22,6 +22,16 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 
 `alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
 
+### Gekleurde puntlichten uitproberen
+
+De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.
+
+~~~powershell
+dotnet run -c Release -- --point-light-demo
+~~~
+
+Vlieg met **WASD**, kijk rond met de **pijltjes** en gebruik **E/Q** voor omhoog en omlaag. **L** wisselt tussen de belichte hal en de oorspronkelijke renderer. **F** schakelt de cameralamp, **T** zet de fakkel vijf voxels voor je en **C** verwijdert de blauwe en groene bron of plaatst ze terug. **[** en **]** veranderen het omgevingslicht. **Esc** sluit de demo. Voeg `--ao on` toe voor contactverduistering en gebruik dan **F8** om die op dezelfde geometrie te vergelijken. Blokken houden puntlicht in deze proef nog niet tegen. [Ontwerp](docs/puntlichten.md) · [GPU-beelden en meetresultaten](docs/benchmarks/2026-12-02-puntlichten/README.md)
+
 ### Voxel-AO uitproberen
 
 Start Alpine met contactverduistering onder overhangen, langs traptreden en bij bomen.
