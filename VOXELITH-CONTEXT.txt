@@ -108,6 +108,20 @@ acceptatie staat open. Houd AO voorlopig opt-in. Voor meetdata en reproductie:
 docs/benchmarks/2026-12-02-ao-integratie/README.md
 De oorspronkelijke AoPilot blijft in docs/benchmarks/2026-12-02-voxel-ao/README.md.
 
+De acceptatie op 3440 × 1420, LOD-afstanden 2048/512, GPU-culling en
+incremental + full is afgerond. Op Alpine zijn 7 × 7 × 7 en 33 × 33 × 7
+getest, op Vertical 7 × 7 × 7 en 15 × 15 × 11. Bij AO-radius 48 waren er
+geen budgetterugvallen. Groot Alpine bereikte 51,58 MiB actief, 101,79 MiB
+gelijktijdige GPU-meshpayload en een arena van 128 MiB. Over twee runs was
+het langste vluchtframe daar 21,02 ms met AO en 19,47 ms zonder AO.
+Op 100bc3f viel Vertical bij een gevraagde radius 49 volledig terug.
+De voorcontrole kiest nu de grootste passende nabijradius per selectie.
+In de volle verticale wereld wordt 49 begrensd tot 48, op Alpine blijft
+49 beschikbaar. Onder het minimum blijven geometrie en publicatie doorgaan
+zonder AO. Het bronbudget is nog steeds conservatief en AO blijft opt-in.
+Meetmatrix, beperkingen en reproduceerbare route:
+docs/benchmarks/2026-12-02-ao-acceptatie/README.md.
+
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de
 referentiekaart. Het uiteindelijke spelconcept ligt open. Crafting, inventory,

@@ -38,6 +38,8 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
 #endif
     internal bool MeasureMeshWork { get; set; }
     internal long AoFallbacks { get; private set; }
+    internal long AoRadiusClamps { get; private set; }
+    internal long ActiveMeshBytes => activeMeshBytes;
     internal double MeshWorkMs => Interlocked.Read(ref meshTicks) * 1000d / System.Diagnostics.Stopwatch.Frequency;
     internal long MeshAllocations => Interlocked.Read(ref meshAllocations);
     internal long MeshReturnedBytes => Interlocked.Read(ref meshReturnedBytes);
@@ -50,7 +52,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
     {
         get
         {
-            if (settings?.Ao is not { } config || activeRequest is not { } request || activeCoarse || activeAoDisabled) return 0;
+            if (activeSourceAo is not { } config || activeRequest is not { } request) return 0;
             // Keep the visual sphere inside the L0/L1 neighborhood guaranteed by ShouldRefine.
             var f = request.Focus;
             var box = request.Detail;
@@ -59,7 +61,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             return Math.Clamp((edge + 2) * 16 - 2, 1, config.Radius);
         }
     }
-    private bool activeAoDisabled;
+    private VoxelAo? activeSourceAo;
 
     private readonly record struct Request(SectionCoord Focus, SectionBox Detail);
     private readonly record struct Entry(VolumeGrid Grid, VolumeGrid[][] Neighbors, VolumeMesh Mesh, int Vertices, bool Ao = false);
@@ -77,7 +79,8 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         public Dictionary<VolumeBrick, Entry> Entries { get; set; } = [];
         public int GenerationIndex, MeshIndex, Missing;
         public long MeshBytes;
-        public bool AoPrepared, AoDisabled, AoOverflow;
+        public bool AoOverflow;
+        public VoxelAo? SourceAo;
         public long AoRevision;
         public VolumePublication[]? Groups;
         public int GroupsCommitted;
@@ -273,6 +276,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             var measuredPlan = metrics.Start();
             if (metrics.Enabled) metrics.Plans++;
             stage = Begin(request, coarse, ref metrics);
+            PrepareAo(stage);
             ActiveGroups = 0;
             var prepare = metrics.Start();
             Prune();
@@ -301,9 +305,24 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         }
     }
 
+    private void PrepareAo(Stage target)
+    {
+        if (settings?.Ao is not { } requested || target.Coarse) return;
+        if (publishAo == null) throw new InvalidOperationException("The AO streamer requires a typed upload sink.");
+        target.AoRevision = terrain.OccupancyRevision;
+        if (rejectedAo != target.Request)
+        {
+            target.SourceAo = requested.LimitToBudget(target.Request.Focus, terrain.Bounds);
+            if (target.SourceAo == null) AoFallbacks++;
+            else if (target.SourceAo.Radius < requested.Radius) AoRadiusClamps++;
+        }
+        if (target.SourceAo is { } source) aoSources!.Move(target.Request.Focus, source.SourceReach);
+        else aoSources!.Clear();
+    }
+
     private bool RetryWithoutAo(Stage target)
     {
-        if (aoSources == null || target.Coarse || target.AoDisabled ||
+        if (target.SourceAo == null ||
             !target.AoOverflow && target.MeshBytes <= MeshBytesLimit) return false;
         rejectedAo = target.Request;
         AoFallbacks++;
@@ -356,7 +375,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             return update;
         }
 
-        if ((aoSources == null || !activeAoDisabled && rejectedAo != request && !allGridsDirty) &&
+        if ((aoSources == null || activeSourceAo != null && rejectedAo != request && !allGridsDirty) &&
             activeRequest == request && activeCut != null && activeCoarse == coarse && editedSections.Count != 0)
         {
             // Face neighbors own changed interfaces. Edge and corner neighbors may also carry changed AO.
@@ -540,20 +559,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         var neighbors = keys == null ? ResolveNeighbors(packed) :
             keys.Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
         bool retained = active.TryGetValue(brick, out var old);
-        bool useAo = false;
-        if (settings?.Ao is { } config && !target.Coarse)
-        {
-            if (publishAo == null) throw new InvalidOperationException("The AO streamer requires a typed upload sink.");
-            if (!target.AoPrepared)
-            {
-                target.AoRevision = terrain.OccupancyRevision;
-                target.AoDisabled = rejectedAo == target.Request || !config.Fits(target.Request.Focus, terrain.Bounds);
-                if (target.AoDisabled && rejectedAo != target.Request) AoFallbacks++;
-                aoSources!.Move(target.Request.Focus);
-                target.AoPrepared = true;
-            }
-            useAo = !target.AoDisabled && config.Includes(target.Request.Focus, brick, retained && old.Ao);
-        }
+        bool useAo = target.SourceAo?.Includes(target.Request.Focus, brick, retained && old.Ao) == true;
         if (retained && ReferenceEquals(grid, old.Grid) && old.Ao == useAo &&
             (!useAo || !dirtyAo.Contains(brick)) && SameNeighbors(neighbors, old.Neighbors))
             target.Add(brick, old);
@@ -638,7 +644,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         activeCut = target.Cut;
         activeRequest = target.Request;
         activeRevision = target.Revision;
-        activeAoDisabled = target.AoDisabled;
+        activeSourceAo = target.SourceAo;
         allGridsDirty = false;
         dirtyAo.Clear();
         activeCoarse = target.Coarse;

@@ -30,7 +30,7 @@ Start Alpine met contactverduistering onder overhangen, langs traptreden en bij 
 dotnet run -c Release -- --world saves/alpine-ao.json --generator alpine --volume-lod6 --ao on --ao-radius 48 --ao-strength 0.6
 ~~~
 
-Met **F8** wissel je op dezelfde geometrie tussen de ingestelde sterkte en nul. Start met `--ao off` of laat de AO-opties weg om ook de bronmaskers en extra meshbouw uit te schakelen. AO staat standaard uit. De radius is 16–96 wereldvoxels. Het detailvenster begrenst de bruikbare radius. De buitenste 16 voxels vormen de overgangszone. Binnenkomende geometrie krijgt voorrang wanneer de bronmaskers of de extra vertices het budget overschrijden. [GPU-vergelijking, kosten en bekende beperkingen](docs/benchmarks/2026-12-02-ao-integratie/README.md)
+Met **F8** wissel je op dezelfde geometrie tussen de ingestelde sterkte en nul. Start met `--ao off` of laat de AO-opties weg om ook de bronmaskers en extra meshbouw uit te schakelen. AO staat standaard uit. De radius is 16–96 wereldvoxels. Het bronbudget en het detailvenster begrenzen de bruikbare radius. In het binnenste van Vertical past bij het standaardbudget maximaal 48 voxels. Een grotere aanvraag houdt daar AO op radius 48. Bij de wereldgrens kan meer passen. De buitenste 16 voxels vormen de overgangszone. Binnenkomende geometrie krijgt voorrang wanneer de bronmaskers of de extra vertices het budget overschrijden. [GPU-vergelijking en beeldvoorbeelden](docs/benchmarks/2026-12-02-ao-integratie/README.md) · [Acceptatiebenchmark op 2.048 × 512 en bronbudget](docs/benchmarks/2026-12-02-ao-acceptatie/README.md)
 
 ### Textuurdemo
 

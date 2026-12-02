@@ -14,6 +14,7 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 | Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
 | Kwaliteitskeuze | De tweede proef vond bij vergelijkbare driehoeken en bytes vooral winst op Flat. Op Hills, Alpine en Vertical bood de geschatte foutreductie gemiddeld geen voordeel boven celgrootteprioriteit. De interactieve demo behoudt afstandsgestuurde LOD. [Besluit en meetgegevens](docs/benchmarks/2026-12-01-volume-split-gain/README.md) |
 | Voxel-AO | De [eerste proef](docs/benchmarks/2026-12-02-voxel-ao/README.md) is de visuele referentie. In 24 streamingruns bleef de p99 tijdens de AO-vlucht 1,95–3,15 ms. De geometriekosten waren het hoogst op Alpine. |
+| AO op 2.048 × 512 | Zestien gepaarde runs op 3440 × 1420. Groot Alpine bereikte met AO 51,58 MiB actieve meshpayload in een arena van 128 MiB. In het binnenste van Vertical begrenst het bronbudget een aanvraag van 49 tot 48. [Acceptatie en beperkingen](docs/benchmarks/2026-12-02-ao-acceptatie/README.md) |
 | Vervolg | Handmatige acceptatie van contactdonkerte, beweging door het bereik en het verschijnen van nieuwe dekking na een teleport. AO blijft opt-in. |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)

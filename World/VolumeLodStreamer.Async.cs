@@ -379,6 +379,7 @@ internal sealed partial class VolumeLodStreamer
                     continue;
                 }
                 stage = result.Target;
+                PrepareAo(stage);
                 Report(input, "ready", result.MetadataBytes, result);
                 stageMetadata = result.MetadataBytes;
                 installingInput = input;
@@ -394,7 +395,7 @@ internal sealed partial class VolumeLodStreamer
                 bool coarse = preview || rejectedDetail == desired;
                 var input = new PlanInput(++nextStage, topologyEpoch, terrain.EditRevision, desired, coarse,
                     activeCut, activeCut != null && activeRequest == desired && activeCoarse == coarse &&
-                        (aoSources == null || !activeAoDisabled && rejectedAo != desired) &&
+                        (aoSources == null || activeSourceAo != null && rejectedAo != desired) &&
                         (settings!.Value.LocalPublication && !coarse || asyncEdits.Count != 0),
                     asyncEdits, allGridsDirty, terrain.Bounds, settings!.Value, Stopwatch.GetTimestamp());
                 planning = Task.Run(() => Solve(input, plannerState));
@@ -622,7 +623,7 @@ internal sealed partial class VolumeLodStreamer
             yield return 0;
         }
         if (target.Revision != terrain.EditRevision || epoch != topologyEpoch || stage != target ||
-            target.AoPrepared && target.AoRevision != terrain.OccupancyRevision)
+            target.SourceAo != null && target.AoRevision != terrain.OccupancyRevision)
             yield break;
 
         active = next;

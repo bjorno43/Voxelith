@@ -61,7 +61,7 @@ internal static class AoIntegrationRoute
         uint original = 0;
         VolumeMesh? preEditMesh = null;
         byte[]? originalImage = null;
-        ulong peakBytes = 0, peakArena = 0;
+        ulong peakBytes = 0, peakArena = 0, peakResidentBytes = 0, peakStagedBytes = 0;
         int peakMasks = 0;
         long peakPayload = 0;
         double measuredSeconds = 0;
@@ -171,6 +171,8 @@ internal static class AoIntegrationRoute
             }
             last = begin;
             peakArena = Math.Max(peakArena, g.TerrainArenaBytes);
+            peakResidentBytes = Math.Max(peakResidentBytes, g.MeshMemoryBytes);
+            peakStagedBytes = Math.Max(peakStagedBytes, checked(g.MeshMemoryBytes - (ulong)lod.ActiveMeshBytes));
             peakMasks = Math.Max(peakMasks, lod.Sources?.Count ?? 0);
             if (presentEdit)
             {
@@ -193,6 +195,9 @@ internal static class AoIntegrationRoute
                 checkpoints.Add(new
                 {
                     Stop = stop,
+                    lod.AoFallbacks,
+                    lod.AoRadiusClamps,
+                    lod.BudgetFallbacks,
                     RecoveryMs = Stopwatch.GetElapsedTime(arrival).TotalMilliseconds,
                     VertexBytes = bytes,
                     Triangles = bytes / 48,
@@ -236,6 +241,12 @@ internal static class AoIntegrationRoute
                 height,
                 detail,
                 vertical,
+                settings.HorizontalDistance,
+                settings.VerticalDistance,
+                Planner = settings.Planner.ToString(),
+                settings.AsyncPlanning,
+                Publication = settings.LocalPublication ? "local" : "full",
+                Culling = renderer!.TerrainMode.ToString(),
                 settings.Ao,
                 renderer!.DeviceName,
                 renderer.DriverInfo,
@@ -250,7 +261,10 @@ internal static class AoIntegrationRoute
                 FlightP50 = P(flightFrames, .5),
                 FlightP95 = P(flightFrames, .95),
                 FlightP99 = P(flightFrames, .99),
+                FlightP999 = P(flightFrames, .999),
                 FlightMax = flightFrames[^1],
+                FlightCount = flightFrames.Count,
+                FlightOver1667 = flightFrames.Count(t => t > 1000d / 60),
                 GpuMean = gpu.Average(),
                 GpuP95 = P(gpu, .95),
                 EditMs = editTimes,
@@ -269,8 +283,12 @@ internal static class AoIntegrationRoute
                 peakMasks,
                 peakPayload,
                 peakBytes,
+                lod.PeakActiveMeshBytes,
+                peakStagedBytes,
+                peakResidentBytes,
                 peakArena,
                 lod.AoFallbacks,
+                lod.AoRadiusClamps,
                 lod.BudgetFallbacks,
                 Checkpoints = checkpoints,
                 Captures = captures

@@ -97,7 +97,7 @@ internal static class VoxelAoSmoke
         var terrain = new Terrain(generator, retainUnloadedEdits: true);
         var config = new VoxelAo();
         var cache = new AoSources(terrain, config);
-        cache.Move(first);
+        cache.Move(first, config.SourceReach);
         var coarse = VolumeBrick.At(first, 1);
         var keys = new HashSet<VolumeBrick> { coarse };
         for (int side = 0; side < 6; side++)
@@ -126,6 +126,7 @@ internal static class VoxelAoSmoke
         Check(vertex.Local == new Cell(-32, 1024, 5) && vertex.Surface == surface && (vertex.XAndAo & 3) == 2, "GPU slot or position");
         Geometry(new(-2, -2, -2), false);
         Geometry(new(2100000, -4, -2100000), true);
+        SourceBudgets();
         Snapshots();
         StreamingEdits(async: true);
         StreamingEdits(async: false);
@@ -250,13 +251,47 @@ internal static class VoxelAoSmoke
         Check(streamer.ActiveMeshAt(diagonal) == changed && streamer.ActiveSeamsMatch(), "Material-only diagonal remesh");
     }
 
+    private static void SourceBudgets()
+    {
+        var tall = new WorldBounds(-2048, 2048);
+        var shallow = new WorldBounds(0, 64);
+        var request = new VoxelAo(49);
+        var middle = new SectionCoord(-12, -5, 23);
+        var edge = middle with { Y = tall.FirstSectionY };
+        int Radius(int requested, int limit) =>
+            new VoxelAo(requested, MaskLimit: limit).LimitToBudget(middle, tall)?.Radius ?? 0;
+
+        Check(Radius(47, 4096) == 47 && Radius(48, 3375) == 48 && Radius(49, 4096) == 48 &&
+            Radius(96, 4096) == 48, "Tall-world radius cliff");
+        Check(Radius(49, 3374) == 32 && Radius(49, 2196) == 16 &&
+            Radius(49, 1330) == 0 && Radius(16, 1331) == 16, "Source envelope thresholds");
+        Check(request.LimitToBudget(edge, tall) == request &&
+            request.LimitToBudget(edge with { Y = tall.LastSectionY }, tall) == request &&
+            request.LimitToBudget(edge with { Y = edge.Y + 5 }, tall) == request &&
+            request.LimitToBudget(edge with { Y = edge.Y + 6 }, tall)?.Radius == 48 &&
+            new VoxelAo(96).LimitToBudget(default, shallow)?.Radius == 96,
+            "World-clipped AO budget");
+        Check(new VoxelAo(MaskLimit: 0).LimitToBudget(edge with { Y = edge.Y - 100 }, tall) == null,
+            "Zero budget outside the world");
+
+        var terrain = new Terrain(new Fixture(default, tall), retainUnloadedEdits: true);
+        var cache = new AoSources(terrain, request);
+        var reduced = request.LimitToBudget(middle, tall)!;
+        cache.Move(middle, request.SourceReach);
+        var corner = VolumeBrick.At(middle.Offset(new(request.SourceReach - 1, 0, 0)), 0);
+        var snapshot = cache.Capture(corner);
+        Check(cache.Count == 27, "Expected the full source halo");
+        cache.Move(middle, reduced.SourceReach);
+        Check(cache.Count == 18 && snapshot.TryFill(new byte[18 * 18 * 18]), "Shrinking a live halo");
+    }
+
     private static void Snapshots()
     {
         var generator = new Fixture(default, new(-64, 64));
         var terrain = new Terrain(generator, retainUnloadedEdits: true);
         var config = new VoxelAo();
         var cache = new AoSources(terrain, config);
-        cache.Move(default);
+        cache.Move(default, config.SourceReach);
         var owner = VolumeBrick.At(default, 0);
         var corner = VolumeBrick.At(new(-1, -1, -1), 0);
         terrain.LoadSection(default, terrain.GenerateSection(default));
@@ -280,7 +315,7 @@ internal static class VoxelAoSmoke
         var dense = new VolumeGrid(owner, SectionData.Pack(noisy));
         var emptySides = Enumerable.Range(0, 6).Select(_ => Array.Empty<VolumeGrid>()).ToArray();
         Check(SectionMeshWork.BuildAo(dense, emptySides, cache.Capture(owner), null) == null, "Unbounded checkerboard mesh");
-        Check(!new VoxelAo(MaskLimit: 1).Fits(default, terrain.Bounds), "Insufficient budget accepted");
+        Check(new VoxelAo(MaskLimit: 1).LimitToBudget(default, terrain.Bounds) == null, "Insufficient budget accepted");
         var edge = VolumeBrick.At(new(5, 0, 0), 0);
         Check(!new VoxelAo(48).Includes(default, edge, false) && new VoxelAo(48).Includes(default, edge, true), "AO hysteresis");
     }

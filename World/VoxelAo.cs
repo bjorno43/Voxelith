@@ -30,14 +30,22 @@ internal sealed record VoxelAo(int Radius = 48, float Strength = .6f, int MaskLi
     }
 
     internal int CoreSections => (Radius + 15) / 16;
-    internal int SourceReach => CoreSections + 4; // retention margin, coarse extent and one halo section
+    private const int SourceMargin = 4; // retention margin, coarse extent and one halo section
+    internal int SourceReach => CoreSections + SourceMargin;
 
-    internal bool Fits(SectionCoord focus, WorldBounds bounds)
+    internal VoxelAo? LimitToBudget(SectionCoord focus, WorldBounds bounds)
     {
-        int reach = SourceReach;
-        int layers = Math.Max(0, Math.Min(focus.Y + reach, bounds.LastSectionY) -
-            Math.Max(focus.Y - reach, bounds.FirstSectionY) + 1);
-        return (2 * reach + 1) * (2 * reach + 1) * layers <= MaskLimit;
+        if (MaskLimit == 0) return null;
+        for (int core = CoreSections; core >= 1; core--)
+        {
+            int reach = core + SourceMargin;
+            int layers = Math.Max(0, Math.Min(focus.Y + reach, bounds.LastSectionY) -
+                Math.Max(focus.Y - reach, bounds.FirstSectionY) + 1);
+            int width = 2 * reach + 1;
+            if (width * width * layers <= MaskLimit)
+                return core == CoreSections ? this : this with { Radius = core * 16 };
+        }
+        return null;
     }
 
     internal bool Includes(SectionCoord focus, VolumeBrick brick, bool retained)
@@ -117,20 +125,19 @@ internal sealed class AoSources(Terrain terrain, VoxelAo settings)
 {
     private static readonly Lazy<AoMask> Outside = new(() => AoMask.Air);
     private readonly Dictionary<SectionCoord, Lazy<AoMask>> cache = [];
-    private SectionCoord? center;
+    private (SectionCoord Center, int Reach)? envelope;
     private long buildTicks, builds;
     internal int Count => cache.Count;
     internal long Payload => cache.Values.Sum(v => v.IsValueCreated ? (long)v.Value.Bytes : 0);
     internal double BuildMs => Interlocked.Read(ref buildTicks) * 1000d / Stopwatch.Frequency;
     internal long Builds => Interlocked.Read(ref builds);
     internal void Invalidate(SectionCoord coord) => cache.Remove(coord);
-    internal void Clear() { cache.Clear(); center = null; }
+    internal void Clear() { cache.Clear(); envelope = null; }
 
-    internal void Move(SectionCoord focus)
+    internal void Move(SectionCoord focus, int reach)
     {
-        if (center == focus) return;
-        center = focus;
-        int reach = settings.SourceReach;
+        if (envelope == (focus, reach)) return;
+        envelope = (focus, reach);
         foreach (var coord in cache.Keys)
             if (Math.Abs((long)coord.X - focus.X) > reach || Math.Abs((long)coord.Y - focus.Y) > reach ||
                 Math.Abs((long)coord.Z - focus.Z) > reach) cache.Remove(coord);
