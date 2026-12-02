@@ -25,12 +25,18 @@ internal readonly record struct SectionBox(ChunkRectangle Columns, int MinY, int
     public bool Contains(SectionCoord section) => section.Y >= MinY && section.Y <= MaxY &&
         section.X >= Columns.MinX && section.X <= Columns.MaxX && section.Z >= Columns.MinZ && section.Z <= Columns.MaxZ;
 
-    public bool Intersects(VolumeBrick brick, int margin)
+    public bool ShouldRefine(VolumeBrick brick, WorldBounds bounds)
     {
+        if (brick.Level == 0) return false;
+        int margin = brick.Level == 1 ? 0 : brick.Span / 2;
         var first = brick.First;
         int last = brick.Span - 1;
-        return MinY <= MaxY && first.X <= Columns.MaxX + margin && first.X + last >= Columns.MinX - margin &&
-            first.Y <= MaxY + margin && first.Y + last >= MinY - margin &&
+        // Outside a shallow world the empty part of a root can be almost its entire height.
+        int bottom = Math.Max(first.Y, bounds.FirstSectionY);
+        int top = Math.Min(first.Y + last, bounds.LastSectionY);
+        return bottom <= top && MinY <= MaxY &&
+            first.X <= Columns.MaxX + margin && first.X + last >= Columns.MinX - margin &&
+            bottom <= MaxY + margin && top >= MinY - margin &&
             first.Z <= Columns.MaxZ + margin && first.Z + last >= Columns.MinZ - margin;
     }
 
@@ -168,8 +174,7 @@ internal sealed class VolumeCut
             return;
 
         bool clipped = origin.Y < bounds.MinY || end > bounds.MaxYExclusive;
-        int margin = brick.Level == 1 ? 0 : brick.Span / 2;
-        if (brick.Level > 0 && ((!balanced && clipped) || (!coarse && detail.Intersects(brick, margin))))
+        if (brick.Level > 0 && ((!balanced && clipped) || (!coarse && detail.ShouldRefine(brick, bounds))))
         {
             if (balanced)
                 branches.Add(brick);

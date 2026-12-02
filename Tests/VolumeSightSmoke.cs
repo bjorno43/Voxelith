@@ -47,7 +47,7 @@ internal static class VolumeSightSmoke
             var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, graphics.AspectRatio, .1f, settings.FarClip);
             projection.M22 = -projection.M22;
             var matrix = Matrix4x4.CreateLookAt(eye, eye + heading, Vector3.UnitY) * projection;
-            bool probe = lod.IsSettled(sections.Focus, sections.TargetBox) && graphics.PendingMeshCount == 0;
+            bool probe = lod.IsSettled(sections.Focus, sections.RefinementBox) && graphics.PendingMeshCount == 0;
             if (probe)
                 graphics.ProbeNextFrameDepth();
             var phases = pump.Take(trace: false).Phases;

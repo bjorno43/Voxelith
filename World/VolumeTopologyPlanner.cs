@@ -108,7 +108,7 @@ internal sealed class VolumeTopologyPlanner(WorldBounds bounds, VolumeLodSetting
     {
         if (brick.Level == 0 || !IntersectsWorld(brick)) return false;
         CameraVisits++;
-        bool split = !targetCoarse && target.Intersects(brick, brick.Level == 1 ? 0 : brick.Span / 2);
+        bool split = !targetCoarse && target.ShouldRefine(brick, bounds);
 #if VOLUME_QUALITY_PILOT
         if (!split && !targetCoarse) split = qualitySplits?.Contains(brick) == true;
 #endif

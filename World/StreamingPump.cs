@@ -12,7 +12,7 @@ internal sealed class StreamingPump
     private FramePhases phases;
     private int nearUpdates, lodUpdates;
     private PhaseMeasurement workload;
-    private (VolumeLodStreamer Lod, VulkanRenderer Renderer, SectionCoord Focus, SectionBox Detail, bool Profile)? renderVolume;
+    private (VolumeLodStreamer Lod, VulkanRenderer Renderer, SectionCoord Focus, SectionBox Refinement, bool Profile)? renderVolume;
 
     public void Update(Vector3 eye, TerrainStreamer near, LodStreamer lod, VulkanRenderer renderer, bool trace, bool profile)
     {
@@ -35,8 +35,8 @@ internal sealed class StreamingPump
         if (volumeLod != null)
         {
             if (volumeLod.UsesAsyncPlanning)
-                renderVolume = (volumeLod, renderer, near.Focus, near.TargetBox, profile);
-            volumeLod.Tick(near.Focus, near.TargetBox, renderer.PendingMeshCount,
+                renderVolume = (volumeLod, renderer, near.Focus, near.RefinementBox, profile);
+            volumeLod.Tick(near.Focus, near.RefinementBox, renderer.PendingMeshCount,
                 Math.Max(0, PendingLimit - renderer.PendingMeshCount), renderer.HasVolumeMesh, ref phases);
         }
         workload.End(start);
@@ -48,7 +48,7 @@ internal sealed class StreamingPump
         if (renderVolume is { } pulse && pulse.Lod.HasRenderWork)
         {
             var start = pulse.Profile ? FramePhases.StartMeasured() : default;
-            pulse.Lod.Tick(pulse.Focus, pulse.Detail, pulse.Renderer.PendingMeshCount,
+            pulse.Lod.Tick(pulse.Focus, pulse.Refinement, pulse.Renderer.PendingMeshCount,
                 Math.Max(0, PendingLimit - pulse.Renderer.PendingMeshCount), pulse.Renderer.HasVolumeMesh, ref phases);
             workload.End(start);
         }

@@ -52,7 +52,8 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
     public int HorizontalRadius { get; private set; } = TerrainStreamer.DefaultRadius;
     public int VerticalRadius { get; private set; } = DefaultVerticalRadius;
     public int TargetCount => verticalCenter.HasValue ? window.Count : 0;
-    public SectionBox TargetBox => new(window.Columns, window.MinY, window.MaxY);
+    public SectionBox RefinementBox { get; private set; }
+    public SectionBox ResidentBox => new(window.Columns, window.MinY, window.MaxY);
     public SectionCoord Focus => focus;
     public int PublishedCount => published.Count;
     public int GenerationJobs => generating.Count;
@@ -121,15 +122,19 @@ internal sealed class SectionStreamer(Terrain terrain, Action<SectionCoord, Vert
             eye.Y < ((long)old + 1) * Terrain.ChunkSize + HysteresisCells)
             y = old;
 
-        var next = new Window(ChunkRectangle.Around(camera.Column, HorizontalRadius),
-            Math.Max(terrain.Bounds.FirstSectionY, y - VerticalRadius),
-            Math.Min(terrain.Bounds.LastSectionY, y + VerticalRadius));
-        if (verticalCenter.HasValue && window == next && focus == camera with { Y = y })
+        var nextFocus = camera with { Y = y };
+        // Refinement follows the hysteretic camera even when no detail section is resident.
+        var refinement = new SectionBox(ChunkRectangle.Around(camera.Column, HorizontalRadius),
+            y - VerticalRadius, y + VerticalRadius);
+        if (verticalCenter.HasValue && focus == nextFocus && RefinementBox == refinement)
             return;
 
+        var next = new Window(refinement.Columns, Math.Max(terrain.Bounds.FirstSectionY, refinement.MinY),
+            Math.Min(terrain.Bounds.LastSectionY, refinement.MaxY));
         var previous = verticalCenter.HasValue ? window : Window.Empty;
         verticalCenter = y;
-        focus = camera with { Y = y };
+        focus = nextFocus;
+        RefinementBox = refinement;
         window = next;
         previous.VisitOutside(next, Evict);
         next.VisitOutside(previous, coord => missing.Add(coord));

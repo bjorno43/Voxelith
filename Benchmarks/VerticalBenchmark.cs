@@ -162,7 +162,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
         double drawMs = Stopwatch.GetElapsedTime(drawStart).TotalMilliseconds;
 
         bool ready = streamer.IsSettled && graphics.PendingMeshCount == 0 &&
-            (volumeLod?.IsSettled(streamer.Focus, streamer.TargetBox) ?? true);
+            (volumeLod?.IsSettled(streamer.Focus, streamer.RefinementBox) ?? true);
         if (terrain.ResidentSections > streamer.TargetCount || streamer.PublishedCount > terrain.ResidentSections ||
             (!volumetric && graphics.MeshCount > streamer.TargetCount) || streamer.InFlight > SectionStreamer.JobLimit ||
             (volumeLod != null && (volumeLod.InFlight > VolumeLodStreamer.JobLimit ||

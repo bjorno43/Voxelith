@@ -243,7 +243,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
         if (volumeLod?.ActiveMeshAt(SectionCoord.FromCell(editCell)) is { Brick.Level: 0 } && firstDetail == null)
             firstDetail = elapsed;
         bool ready = graphics.PendingMeshCount == 0 && (sections != null ?
-            sections.IsSettled && volumeLod!.IsSettled(sections.Focus, sections.TargetBox) :
+            sections.IsSettled && volumeLod!.IsSettled(sections.Focus, sections.RefinementBox) :
             columns!.IsSettled && columnLod!.IsSettled);
         if (ready && settledAt == null)
             settledAt = elapsed;
