@@ -108,7 +108,7 @@ internal sealed class TerrainDemo : IDisposable
         window.Render += Render;
     }
 
-    private static Vertex[] CreateCrosshair()
+    internal static Vertex[] CreateCrosshair()
     {
         var vertices = new List<Vertex>(24);
         Rectangle(-9, -2, 9, 2, .0002f, Vertex.CrosshairOutline);

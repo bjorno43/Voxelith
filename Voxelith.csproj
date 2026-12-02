@@ -8,6 +8,13 @@
     <RestorePackagesPath>$(MSBuildProjectDirectory)/.packages</RestorePackagesPath>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'AoPilot'">
+    <DefineConstants>$(DefineConstants);VOXEL_AO_PILOT</DefineConstants>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'AoPilot'">
+    <Compile Remove="Benchmarks/AoPilot/**/*.cs" />
+  </ItemGroup>
   <!-- The archived quality experiment extends the distance planner only in this build. -->
   <PropertyGroup Condition="'$(Configuration)' == 'QualityPilot'">
     <DefineConstants>$(DefineConstants);VOLUME_QUALITY_PILOT</DefineConstants>

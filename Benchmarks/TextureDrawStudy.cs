@@ -12,7 +12,7 @@ namespace Voxelith.Benchmarks;
 // Fixed geometry and one camera pose per submitted frame, independent of streaming or frame rate.
 internal static class TextureDrawStudy
 {
-    private static void WritePreview(string path, VulkanRenderer renderer)
+    internal static void WritePreview(string path, VulkanRenderer renderer)
     {
         byte[] rgba = renderer.ReadFrameColor();
         using var output = File.Create(path);

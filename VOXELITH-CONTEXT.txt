@@ -84,8 +84,20 @@ tot de verticale doorsnede van de brick met de wereld. De correctie houdt bij
 Y=114 nog 800 LOD 1-bricks en alle bestaande grovere niveaus actief. Onder de
 wereld is de overgang eveneens trapsgewijs. De vier GPU-vluchten en de
 regressie voor beide solvers staan in docs/benchmarks/2026-12-02-alpine-hoogtevlucht/README.md.
-Een handmatige hertest van de correctie staat open. Transparantie en belichting
-krijgen eigen mijlpalen.
+Bjorn meldt dat de verticale LOD-correctie in ee81f3b er goed uitziet.
+
+Voxel-AO is onderzocht in de aparte build AoPilot. Gebruik als voorstel vier
+waarden per hoek, greedy samenvoegen op gelijke hoekwaarden en gedeelde
+bronbezetting in het nabije overgangsgebied. De vertex blijft 16 bytes met
+alle 24 materiaalbits. Op de vaste gemengde kaart steeg de geometrie van
+876 naar 1.662 driehoeken en de vervolgedit van 2,20 naar 4,60 ms. Bij de
+boom/trap daalde de p99-helderheidssprong tussen selecties van 22,21 naar
+0,97 procentpunt tegenover AO op de geselecteerde LOD-bezetting. De bronvariant
+had daar nog 26 uitschieters boven tien procentpunt. In Release staat AO uit.
+Eerst integratie in het bestaande vlakmasker en begrensde randdata uitwerken.
+Kosten onder streamingdruk en AO bij LOD 2–6 zijn nog open.
+Zie docs/benchmarks/2026-12-02-voxel-ao/README.md voor beelden, cijfers,
+reproductie en het voorstel voor revisies en transactionele publicatie.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

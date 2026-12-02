@@ -3,6 +3,9 @@ layout(location = 0) in vec3 localPosition;
 layout(location = 1) flat in uint faceSurface;
 layout(location = 2) flat in ivec3 chunkOrigin;
 layout(location = 0) out vec4 outColor;
+#ifdef VOXEL_AO_STRENGTH
+layout(location = 3) in float accessibility;
+#endif
 
 // Face order and material IDs match the voxel mesher.
 const vec3 faceNormal[6] = vec3[](
@@ -89,6 +92,14 @@ void main() {
     float detail = 1.0 - smoothstep(.25, .8, pixelFootprint / cellSize);
     float variation = level == 0u ? .08 : .035;
     color *= 1.0 + (2.0 * tint - 1.0) * detail * variation;
+#ifdef VOXEL_AO_STRENGTH
+    float aoStrength = float(VOXEL_AO_STRENGTH);
+#ifdef VOXEL_AO_FADE
+    // A one-world-voxel contact loses influence as its projected footprint becomes unresolved.
+    aoStrength *= 1.0 - smoothstep(.15, .65, pixelFootprint);
+#endif
+    color *= mix(1.0, accessibility, aoStrength);
+#endif
     float depth = 1.0 / gl_FragCoord.w;
     float haze = .38 * smoothstep(320.0, 2220.0, depth);
     outColor = vec4(mix(color * faceLight[direction], vec3(.30, .54, .77), haze), 1.0);

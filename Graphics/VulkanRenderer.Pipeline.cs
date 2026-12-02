@@ -10,6 +10,10 @@ namespace Voxelith.Graphics;
 
 internal sealed unsafe partial class VulkanRenderer
 {
+#if VOXEL_AO_PILOT
+    internal static bool StudyAoFade { get; set; }
+    internal static float? StudyAoStrength { get; set; }
+#endif
     private byte[]? vertexCode;
     private byte[]? fragmentCode;
     private const ShaderStageFlags DrawStages = ShaderStageFlags.VertexBit;
@@ -75,6 +79,10 @@ internal sealed unsafe partial class VulkanRenderer
         bindings[1] = new VertexInputBindingDescription(1, (uint)sizeof(TerrainCandidate), VertexInputRate.Instance);
         var attributes = stackalloc VertexInputAttributeDescription[3];
         attributes[0] = new VertexInputAttributeDescription(0, 0, Format.R32G32B32Sfloat, 0);
+#if VOXEL_AO_PILOT
+        if (!overlay && StudyAoStrength.HasValue)
+            attributes[0].Format = Format.R32G32B32Sint;
+#endif
         attributes[1] = new VertexInputAttributeDescription(1, 0, Format.R32Uint, 12);
         attributes[2] = new VertexInputAttributeDescription(2, 1, Format.R32G32B32Sint, 0);
         if (overlay)
@@ -193,6 +201,12 @@ internal sealed unsafe partial class VulkanRenderer
             ?? throw new InvalidOperationException($"Missing shader {filename}.");
         using var reader = new StreamReader(stream);
         string shader = reader.ReadToEnd();
+#if VOXEL_AO_PILOT
+        if (StudyAoStrength is float strength && filename is ("terrain.vert.glsl" or "terrain-batched.vert.glsl" or "terrain.frag.glsl"))
+            shader = shader.Insert(shader.IndexOf('\n') + 1,
+                "#define VOXEL_AO_STRENGTH " + strength.ToString("R", CultureInfo.InvariantCulture) + "\n" +
+                (StudyAoFade ? "#define VOXEL_AO_FADE 1\n" : ""));
+#endif
         if (palette != null)
             shader = shader.Replace("/* MATERIAL_PALETTE */", palette, StringComparison.Ordinal);
         return CompileSource(filename, kind, shader);

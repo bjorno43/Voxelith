@@ -9,6 +9,9 @@ using Voxelith.World;
 const int seed = 1337;
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+#if VOXEL_AO_PILOT
+if (args is ["--ao-study", .. var aoOptions]) return AoStudy.Run(aoOptions);
+#endif
 if (args is ["--alpine-altitude-flight", var traceFile])
     return AlpineAltitudeFlight.Run(traceFile);
 if (args is ["--texture-preview", var output])

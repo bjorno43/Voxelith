@@ -4,6 +4,8 @@ Voxelith is een C#-prototype voor een bewerkbare voxelwereld. Het draait op .NET
 
 De [roadmap](ROADMAP.md) bevat het doel van de proof of concept, de volgende ontwikkelstap en de afspraken om het werk in een nieuwe chat voort te zetten.
 
+De aparte build `AoPilot` vergelijkt lokale voxel-AO met dezelfde scène zonder AO. Bekijk de [GPU-beelden, meetresultaten en startopdracht](docs/benchmarks/2026-12-02-voxel-ao/README.md).
+
 ## Starten
 
 Je hebt de .NET 10 SDK en een Vulkan 1.3-driver met dynamic rendering nodig. De eerste build haalt de vastgepinde NuGet-pakketten op in de lokale map .packages.

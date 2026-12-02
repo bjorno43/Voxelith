@@ -383,7 +383,7 @@ internal sealed unsafe partial class VulkanRenderer
             ImageView = depthView,
             ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
             LoadOp = AttachmentLoadOp.Clear,
-            StoreOp = AttachmentStoreOp.DontCare,
+            StoreOp = copyDepth ? AttachmentStoreOp.Store : AttachmentStoreOp.DontCare,
             ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue(1, 0) }
         };
         var rendering = new RenderingInfo
