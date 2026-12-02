@@ -157,17 +157,7 @@ internal static class Mesher
                 continue;
             }
 
-            int width = 1;
-            while (u + width < face.Width && mask[rowStart + width] == material)
-                width++;
-
-            int height = 1;
-            while (v + height < face.Rows &&
-                   IsSolidRow(mask.Slice(rowStart + height * face.Width, width), material))
-                height++;
-
-            for (int row = 0; row < height; row++)
-                mask.Slice(rowStart + row * face.Width, width).Clear();
+            var (width, height) = ConsumeRectangle(mask, face.Width, face.Rows, u, v, material);
 
             bool positive = (direction & 1) == 0;
             var a = origin + face.Axis * plane + face.U * (u * step) + face.V * (v * step);
@@ -181,6 +171,17 @@ internal static class Mesher
             sink.Quad(uint.CreateChecked(material), direction, a, b, c, d);
             u += width;
         }
+    }
+
+    internal static (int Width, int Height) ConsumeRectangle<T>(Span<T> mask, int stride, int rows,
+        int u, int v, T value) where T : unmanaged, IBinaryInteger<T>
+    {
+        int start = v * stride + u;
+        int width = 1, height = 1;
+        while (u + width < stride && mask[start + width] == value) width++;
+        while (v + height < rows && IsSolidRow(mask.Slice(start + height * stride, width), value)) height++;
+        for (int row = 0; row < height; row++) mask.Slice(start + row * stride, width).Clear();
+        return (width, height);
     }
 
     private static bool IsSolidRow<T>(ReadOnlySpan<T> row, T material) where T : unmanaged, IBinaryInteger<T>

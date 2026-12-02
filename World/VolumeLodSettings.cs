@@ -10,6 +10,7 @@ internal readonly record struct VolumeLodSettings(int HorizontalDistance, int Ve
     [System.Text.Json.Serialization.JsonIgnore]
     internal VolumeErrorSamples? ErrorSamples { get; init; }
 #endif
+    public VoxelAo? Ao { get; init; }
     public const int DefaultHorizontal = 2048;
     public const int DefaultVertical = 512;
     public const int MinDistance = 128;

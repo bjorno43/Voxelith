@@ -54,6 +54,9 @@ internal sealed class Terrain
     }
 
     public long EditRevision { get; private set; }
+    public long OccupancyRevision { get; private set; }
+    internal Dictionary<int, uint>? SnapshotSectionEdits(SectionCoord coord) =>
+        CopyEditsInSection(coord) is { } changes ? new(changes) : null;
     public bool RequiresSectionStreaming => generator is not LegacySectionGenerator;
     internal MaterialRegistry? Materials => sessionMaterials;
     internal ISectionGenerator SectionGenerator => generator;
@@ -239,10 +242,12 @@ internal sealed class Terrain
         if (!Bounds.Contains(cell.Y) || !sections.TryGetValue(coord, out var data))
             return 0;
         int index = SectionCoord.Index(cell);
-        if (data.Get(index) == handle)
+        uint previousMaterial = data.Get(index);
+        if (previousMaterial == handle)
             return 0;
         var trace = Voxelith.Benchmarks.EditChain.Current;
         trace?.Mark("mutation-start");
+        if ((previousMaterial == 0) != (handle == 0)) OccupancyRevision++;
         if (retainUnloadedEdits)
         {
             RememberEdit(coord, cell, index, handle);

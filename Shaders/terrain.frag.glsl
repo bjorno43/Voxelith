@@ -7,6 +7,11 @@ layout(location = 0) out vec4 outColor;
 layout(location = 3) in float accessibility;
 #endif
 
+#ifdef VOXEL_AO_RANGE
+layout(location = 4) in vec3 aoRelative;
+layout(location = 5) flat in vec2 aoRangeStrength;
+#endif
+
 // Face order and material IDs match the voxel mesher.
 const vec3 faceNormal[6] = vec3[](
     vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0),
@@ -97,6 +102,10 @@ void main() {
 #ifdef VOXEL_AO_FADE
     // A one-world-voxel contact loses influence as its projected footprint becomes unresolved.
     aoStrength *= 1.0 - smoothstep(.15, .65, pixelFootprint);
+#endif
+#ifdef VOXEL_AO_RANGE
+    aoStrength *= aoRangeStrength.y * (1.0 - smoothstep(max(0.0, aoRangeStrength.x - 16.0),
+                                                      max(1.0, aoRangeStrength.x), length(aoRelative)));
 #endif
     color *= mix(1.0, accessibility, aoStrength);
 #endif

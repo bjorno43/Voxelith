@@ -1,0 +1,946 @@
+{
+  "alpine-1920-integrated-1": {
+    "0": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 24069,
+        "changedSilhouette": 0,
+        "mean": 0.04415600127677025,
+        "p95": 0.2504795540384075,
+        "p99": 1.1708237587704673,
+        "maximum": 2.4774776463815984,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 8.750150070332865,
+        "p95": 35.17156763348546,
+        "p99": 42.75352824819486,
+        "maximum": 59.34544900262502,
+        "above10": 10853
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 9562,
+        "changedSilhouette": 0,
+        "mean": 6.1277466563132865,
+        "p95": 35.008033926841186,
+        "p99": 47.27061803583329,
+        "maximum": 59.76204295819832,
+        "above10": 2041
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 2.166897813571844,
+        "p95": 18.39898988213453,
+        "p99": 37.02340244508541,
+        "maximum": 59.680120897814724,
+        "above10": 2617
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "alpine-1920-integrated-2": {
+    "0": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 24069,
+        "changedSilhouette": 0,
+        "mean": 0.04415600127677025,
+        "p95": 0.2504795540384075,
+        "p99": 1.1708237587704673,
+        "maximum": 2.4774776463815984,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 8.750150070332865,
+        "p95": 35.17156763348546,
+        "p99": 42.75352824819486,
+        "maximum": 59.34544900262502,
+        "above10": 10853
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 9562,
+        "changedSilhouette": 0,
+        "mean": 6.1277466563132865,
+        "p95": 35.008033926841186,
+        "p99": 47.27061803583329,
+        "maximum": 59.76204295819832,
+        "above10": 2041
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 2.166897813571844,
+        "p95": 18.39898988213453,
+        "p99": 37.02340244508541,
+        "maximum": 59.680120897814724,
+        "above10": 2617
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32398,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "alpine-3440-integrated-1": {
+    "0": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 2.6543847760558736,
+        "p95": 19.53512942601403,
+        "p99": 33.47479475925018,
+        "maximum": 45.97150561025046,
+        "above10": 7784
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 17266,
+        "changedSilhouette": 0,
+        "mean": 5.893467102051524,
+        "p95": 34.298920317081574,
+        "p99": 46.577467238709126,
+        "maximum": 58.608126292872356,
+        "above10": 3537
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 2.473962175769195,
+        "p95": 19.483467983609838,
+        "p99": 36.01514087108636,
+        "maximum": 60.148255498217985,
+        "above10": 7208
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "alpine-3440-integrated-2": {
+    "0": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 2.6543847760558736,
+        "p95": 19.53512942601403,
+        "p99": 33.47479475925018,
+        "maximum": 45.97150561025046,
+        "above10": 7784
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 17266,
+        "changedSilhouette": 0,
+        "mean": 5.893467102051524,
+        "p95": 34.298920317081574,
+        "p99": 46.577467238709126,
+        "maximum": 58.608126292872356,
+        "above10": 3537
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 2.473962175769195,
+        "p95": 19.483467983609838,
+        "p99": 36.01514087108636,
+        "maximum": 60.148255498217985,
+        "above10": 7208
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76540,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "vertical-1920-integrated-1": {
+    "0": {
+      "reference": {
+        "paired": 31354,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 31866,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 29124,
+        "changedSilhouette": 0,
+        "mean": 0.015030124362031865,
+        "p95": 0.0,
+        "p99": 0.563369628726651,
+        "maximum": 2.1381836418229883,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 1.8651641255067946,
+        "p95": 16.93469332667348,
+        "p99": 33.78171398808036,
+        "maximum": 58.67306018381022,
+        "above10": 2387
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 32365,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 15720,
+        "changedSilhouette": 70,
+        "mean": 0.014291093849529144,
+        "p95": 0.0,
+        "p99": 0.12459275740578368,
+        "maximum": 29.392471706670044,
+        "above10": 6
+      },
+      "movingObserver": {
+        "paired": 32365,
+        "changedSilhouette": 0,
+        "mean": 0.5254819757553336,
+        "p95": 0.0,
+        "p99": 21.810383265241985,
+        "maximum": 40.07609249248817,
+        "above10": 665
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 31354,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "vertical-1920-integrated-2": {
+    "0": {
+      "reference": {
+        "paired": 31354,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 31866,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 29124,
+        "changedSilhouette": 0,
+        "mean": 0.015030124362031865,
+        "p95": 0.0,
+        "p99": 0.563369628726651,
+        "maximum": 2.1381836418229883,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 1.8651641255067946,
+        "p95": 16.93469332667348,
+        "p99": 33.78171398808036,
+        "maximum": 58.67306018381022,
+        "above10": 2387
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 32365,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 15720,
+        "changedSilhouette": 70,
+        "mean": 0.014291093849529144,
+        "p95": 0.0,
+        "p99": 0.12459275740578368,
+        "maximum": 29.392471706670044,
+        "above10": 6
+      },
+      "movingObserver": {
+        "paired": 32365,
+        "changedSilhouette": 0,
+        "mean": 0.5254819757553336,
+        "p95": 0.0,
+        "p99": 21.810383265241985,
+        "maximum": 40.07609249248817,
+        "above10": 665
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 31354,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 32295,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "vertical-3440-integrated-1": {
+    "0": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 64170,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.41215103470066716,
+        "p95": 0.0,
+        "p99": 14.802899840088346,
+        "maximum": 39.805537360599864,
+        "above10": 1176
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 76483,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 29760,
+        "changedSilhouette": 123,
+        "mean": 0.011402984497889734,
+        "p95": 0.0,
+        "p99": 0.08838728087064984,
+        "maximum": 18.66536201235792,
+        "above10": 8
+      },
+      "movingObserver": {
+        "paired": 76483,
+        "changedSilhouette": 0,
+        "mean": 0.38419825779736344,
+        "p95": 0.0,
+        "p99": 16.750836535464984,
+        "maximum": 40.52415804886446,
+        "above10": 1143
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  },
+  "vertical-3440-integrated-2": {
+    "0": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    },
+    "1": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 64170,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.41215103470066716,
+        "p95": 0.0,
+        "p99": 14.802899840088346,
+        "maximum": 39.805537360599864,
+        "above10": 1176
+      }
+    },
+    "2": {
+      "reference": {
+        "paired": 76483,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 29760,
+        "changedSilhouette": 123,
+        "mean": 0.011402984497889734,
+        "p95": 0.0,
+        "p99": 0.08838728087064984,
+        "maximum": 18.66536201235792,
+        "above10": 8
+      },
+      "movingObserver": {
+        "paired": 76483,
+        "changedSilhouette": 0,
+        "mean": 0.38419825779736344,
+        "p95": 0.0,
+        "p99": 16.750836535464984,
+        "maximum": 40.52415804886446,
+        "above10": 1143
+      }
+    },
+    "4": {
+      "reference": {
+        "paired": 74720,
+        "changedSilhouette": 0,
+        "mean": 2.2898902650487924e-05,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 1.7110060060444576,
+        "above10": 0
+      },
+      "changedCut": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      },
+      "movingObserver": {
+        "paired": 76360,
+        "changedSilhouette": 0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "maximum": 0.0,
+        "above10": 0
+      }
+    }
+  }
+}

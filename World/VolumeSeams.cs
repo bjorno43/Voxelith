@@ -90,7 +90,7 @@ internal static class VolumeSeams
         finally { if (rented != null) System.Buffers.ArrayPool<uint>.Shared.Return(rented); }
     }
 
-    private static bool Occupied(VolumeGrid[] neighbors, Cell cell)
+    internal static bool Occupied(VolumeGrid[] neighbors, Cell cell)
     {
         foreach (var neighbor in neighbors)
             if (neighbor.Contains(cell))

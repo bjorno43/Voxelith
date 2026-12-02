@@ -5,7 +5,7 @@ using Voxelith.Benchmarks;
 namespace Voxelith.World;
 
 // Each lease is confined to one synchronous worker invocation. Only the center and six face slabs are read.
-internal sealed class SectionMeshWork
+internal sealed partial class SectionMeshWork
 {
     private const int Pitch = 18, Layer = Pitch * Pitch, Cells = Layer * Pitch;
     private const int MaxMaterials = SectionData.Volume + 6 * 256;
@@ -159,36 +159,41 @@ internal sealed class SectionMeshWork
         var work = Rent();
         try
         {
-            using (SectionWorkStudy.Measure(SectionWorkStudy.Phase.Unpack))
-            {
-                // Halo values are only queried for occupancy. The emitted identity always comes from the center.
-                work.Begin(grid.Detail.FitsByte);
-                work.Center(grid.Detail);
-                var origin = grid.Brick.Origin;
-                for (int side = 0; side < 6; side++)
-                {
-                    var touching = neighbors[side];
-                    var one = touching.Length == 1 ? touching[0] : null;
-                    bool covers = one != null && one.Contains(origin + VolumeSeams.Outside(side, 16, 0, 0)) &&
-                        one.Contains(origin + VolumeSeams.Outside(side, 16, 15, 15));
-                    for (int v = 0; v < 16; v++)
-                    for (int u = 0; u < 16; u++)
-                    {
-                        var p = VolumeSeams.Outside(side, 16, u, v);
-                        var cell = origin + p;
-                        uint material = 0;
-                        if (covers)
-                            material = one!.Brick.Level == 0 ? one.Detail.Get(SectionCoord.Index(cell)) : one.MaterialAt(cell, 0);
-                        else
-                            foreach (var other in touching)
-                                if (other.Contains(cell)) { material = other.MaterialAt(cell, 0); break; }
-                        work.Store(At(p.X, p.Y, p.Z), material == 0 ? 0u : 1u);
-                    }
-                }
-            }
+            work.FillDetailHalo(grid, neighbors);
             work.Emit(sink, 0, true);
         }
         finally { work.Return(); }
+    }
+
+    private void FillDetailHalo(VolumeGrid grid, VolumeGrid[][] neighbors)
+    {
+        using (SectionWorkStudy.Measure(SectionWorkStudy.Phase.Unpack))
+        {
+            // Halo values are only queried for occupancy. The emitted identity always comes from the center.
+            Begin(grid.Detail.FitsByte);
+            Center(grid.Detail);
+            var origin = grid.Brick.Origin;
+            for (int side = 0; side < 6; side++)
+            {
+                var touching = neighbors[side];
+                var one = touching.Length == 1 ? touching[0] : null;
+                bool covers = one != null && one.Contains(origin + VolumeSeams.Outside(side, 16, 0, 0)) &&
+                    one.Contains(origin + VolumeSeams.Outside(side, 16, 15, 15));
+                for (int v = 0; v < 16; v++)
+                for (int u = 0; u < 16; u++)
+                {
+                    var p = VolumeSeams.Outside(side, 16, u, v);
+                    var cell = origin + p;
+                    uint material = 0;
+                    if (covers)
+                        material = one!.Brick.Level == 0 ? one.Detail.Get(SectionCoord.Index(cell)) : one.MaterialAt(cell, 0);
+                    else
+                        foreach (var other in touching)
+                            if (other.Contains(cell)) { material = other.MaterialAt(cell, 0); break; }
+                    Store(At(p.X, p.Y, p.Z), material == 0 ? 0u : 1u);
+                }
+            }
+        }
     }
 
     private readonly record struct Resolved<TSink>(SectionMeshWork Work, TSink Sink) : IQuadSink where TSink : struct, IQuadSink
@@ -197,14 +202,14 @@ internal sealed class SectionMeshWork
             Sink.Quad(Work.handles![token], side, a, b, c, d);
     }
 
-    private void Emit<TSink>(TSink sink, int originY, bool boundariesLast) where TSink : struct, IQuadSink
+    private void Emit<TSink>(TSink sink, int originY, bool boundariesLast, AoScratch? ao = null, MaterialRegistry? registry = null) where TSink : struct, IQuadSink
     {
-        if (identity) Mesh<byte, TSink>(small, sink, originY, boundariesLast);
-        else if (promoted) Mesh<ushort, Resolved<TSink>>(large!, new(this, sink), originY, boundariesLast);
-        else Mesh<byte, Resolved<TSink>>(small, new(this, sink), originY, boundariesLast);
+        if (identity) Mesh<byte, TSink>(small, sink, originY, boundariesLast, ao, registry);
+        else if (promoted) Mesh<ushort, Resolved<TSink>>(large!, new(this, sink), originY, boundariesLast, ao, registry);
+        else Mesh<byte, Resolved<TSink>>(small, new(this, sink), originY, boundariesLast, ao, registry);
     }
 
-    private static void Mesh<T, TSink>(T[] data, TSink sink, int originY, bool boundariesLast)
+    private void Mesh<T, TSink>(T[] data, TSink sink, int originY, bool boundariesLast, AoScratch? ao, MaterialRegistry? registry)
         where T : unmanaged, IBinaryInteger<T> where TSink : struct, IQuadSink
     {
         // A row carries the 16 center occupancy bits and the two axial halo bits.
@@ -264,7 +269,12 @@ internal sealed class SectionMeshWork
                 int slice = BitOperations.TrailingZeroCount((uint)occupiedPlanes);
                 occupiedPlanes &= occupiedPlanes - 1;
                 var plane = planes.Slice(slice * 256, 256);
-                if (boundariesLast && slice == boundary)
+                if (ao != null)
+                {
+                    AppendDetailAoPlane(ao, registry, plane, side, slice);
+                    if (ao.Overflow) return;
+                }
+                else if (boundariesLast && slice == boundary)
                 {
                     plane.CopyTo(deferred.Slice(side * 256, 256));
                     deferredSides |= 1 << side;

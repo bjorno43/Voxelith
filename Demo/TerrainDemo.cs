@@ -162,7 +162,7 @@ internal sealed class TerrainDemo : IDisposable
     {
         renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
             terrainMode, interactivePresentation: session != null || profilerBenchmark != null,
-            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null);
+            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao);
         renderer.SetVSync(settings.VSync);
         if (session != null)
         {
@@ -174,7 +174,7 @@ internal sealed class TerrainDemo : IDisposable
             if (terrain!.RequiresSectionStreaming || volumeSettings.HasValue)
             {
                 renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
-                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh, volumeSettings);
+                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh, volumeSettings, renderer.SetAoMesh);
             }
             sections = new SectionStreamer(terrain, volumeLod == null ? renderer.SetSectionMesh : null);
             sections.SetRadii(initialDetailRadius, verticalRadius);
@@ -337,6 +337,11 @@ internal sealed class TerrainDemo : IDisposable
         {
             RebuildDirtyMeshes();
         }
+        if (volumeSettings?.Ao != null && volumeLod != null)
+        {
+            renderer!.AoEye = position;
+            renderer.AoRadius = volumeLod.ActiveAoRadius;
+        }
         var viewProjection = ViewProjection(position, position + Forward);
         double sceneCpu = profile ? Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds + batch.Workload.Ms : 0;
         settingsMenu?.Update(settings.VSync, settingsSaveError, renderer!.UncappedPresentAvailable);
@@ -388,6 +393,8 @@ internal sealed class TerrainDemo : IDisposable
                 if (sections != null)
                     controls += $" | Y {sections.VerticalRadius * 2 + 1} (F9/F10)";
                 controls += " | F2 settings | F3 profiler";
+                if (volumeSettings?.Ao != null)
+                    controls += renderer!.AoStrength > 0 ? " | F8 AO on" : " | F8 AO off";
                 controls += profilerCapture != null ? $" | REC {profilerCapture.SecondsRemaining}s (F4 stop)" :
                     captureExport?.IsCompleted == false ? " | Saving capture" : " | F4 capture";
             }
@@ -534,6 +541,8 @@ internal sealed class TerrainDemo : IDisposable
             int delta = key == Key.RightBracket ? 1 : -1;
             placement = (uint)(1 + ((int)placement - 1 + delta + limit - 1) % (limit - 1));
         }
+        if (key == Key.F8 && volumeSettings?.Ao is { } config)
+            renderer!.AoStrength = renderer.AoStrength > 0 ? 0 : config.Strength;
         if (key == Key.F5)
             session?.RequestSave();
         if (session != null && streamer != null && key is Key.F6 or Key.F7)

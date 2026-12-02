@@ -117,7 +117,7 @@ internal sealed partial class VolumeLodStreamer
                 input.Epoch == state.BasisEpoch ? state.BasisFaces : null) : null;
         var target = new Stage(input.Id, input.Request, input.Coarse, input.Revision, cut);
         var dirty = input.AllDirty ? input.Basis?.Leaves : input.Dirty;
-        if (input.Settings.LocalPublication && !input.Coarse && input.Basis != null)
+        if (input.Settings.Ao == null && input.Settings.LocalPublication && !input.Coarse && input.Basis != null)
         {
             VolumePlanMetrics metrics = default;
             bool useDelta = topology != null && previous != null && ReferenceEquals(previous, input.Basis);
@@ -234,12 +234,16 @@ internal sealed partial class VolumeLodStreamer
     private void TickAsync(Request request, int pending, int available, Func<VolumeMesh, bool> uploaded, ref FramePhases phases)
     {
         latestRequest = request;
-        if (observedRevision != terrain.EditRevision)
+        if (observedRevision != terrain.EditRevision || aoSources != null && observedOccupancy != terrain.OccupancyRevision)
         {
 #if VOLUME_QUALITY_PILOT
             DiscardErrorSamples();
 #endif
             AbortAsyncStage();
+            observedOccupancy = terrain.OccupancyRevision;
+            activeRevision = -1;
+            aoSources?.Clear();
+            rejectedAo = null;
             grids = [];
             allGridsDirty = true;
             asyncEdits = ImmutableHashSet<VolumeBrick>.Empty;
@@ -278,6 +282,7 @@ internal sealed partial class VolumeLodStreamer
                     ScheduleMeshes(target, ref phases.VolumePlan, phases.Enabled && VolumePlanMetrics.Capture);
             }
             phases.LodSchedule.End(timing);
+            if (RetryWithoutAo(target)) return;
             if (target.MeshBytes > MeshBytesLimit)
             {
                 if (target.Coarse)
@@ -389,6 +394,7 @@ internal sealed partial class VolumeLodStreamer
                 bool coarse = preview || rejectedDetail == desired;
                 var input = new PlanInput(++nextStage, topologyEpoch, terrain.EditRevision, desired, coarse,
                     activeCut, activeCut != null && activeRequest == desired && activeCoarse == coarse &&
+                        (aoSources == null || !activeAoDisabled && rejectedAo != desired) &&
                         (settings!.Value.LocalPublication && !coarse || asyncEdits.Count != 0),
                     asyncEdits, allGridsDirty, terrain.Bounds, settings!.Value, Stopwatch.GetTimestamp());
                 planning = Task.Run(() => Solve(input, plannerState));
@@ -507,7 +513,7 @@ internal sealed partial class VolumeLodStreamer
 
     private bool TryStartTransaction(Stage target, int pending, bool noNewUploads, Func<VolumeMesh, bool> uploaded)
     {
-        if (target.Revision != terrain.EditRevision || target.MeshBytes > MeshBytesLimit) return false;
+        if (target.AoOverflow || target.Revision != terrain.EditRevision || target.MeshBytes > MeshBytesLimit) return false;
         if (target.Groups is { } groups)
         {
             int scans = Math.Min(groups.Length, 8);
@@ -615,7 +621,8 @@ internal sealed partial class VolumeLodStreamer
             byLevel[brick.Level]++;
             yield return 0;
         }
-        if (target.Revision != terrain.EditRevision || epoch != topologyEpoch || stage != target)
+        if (target.Revision != terrain.EditRevision || epoch != topologyEpoch || stage != target ||
+            target.AoPrepared && target.AoRevision != terrain.OccupancyRevision)
             yield break;
 
         active = next;

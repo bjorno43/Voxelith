@@ -7,6 +7,9 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+VoxelAo? ao;
+try { ao = VoxelAo.Parse(ref args); }
+catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 #if VOXEL_AO_PILOT
@@ -18,6 +21,7 @@ if (args is ["--texture-preview", var output])
     return TextureDrawStudy.Run(TerrainRenderMode.Gpu, output);
 if (args is ["--texture-benchmark", "cpu" or "gpu"])
     return TextureDrawStudy.Run(Enum.Parse<TerrainRenderMode>(args[1], true));
+if (args is ["--voxel-ao-smoke"]) return VoxelAoSmoke.Run();
 if (args is ["--texture-smoke", "cpu" or "gpu" or "verify" or "legacy"])
     return TextureSmoke.Run(Enum.Parse<TerrainRenderMode>(args[1], true));
 if (args is ["--wide-material-smoke"]) return WideMaterialSmoke.Run();
@@ -125,6 +129,8 @@ if (plannerArgument >= 0)
     };
     args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
 }
+if (ao != null && !args.Contains("--volume-lod6"))
+    args = [.. args, "--volume-lod6"];
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
 bool shortVolumeReference = args.Contains("--volume-lod3");
 if (shortVolumeReference)
@@ -165,7 +171,17 @@ if (volumeOptIn >= 0)
             VolumeLodSettings.DefaultVertical, out int vertical) ||
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
-    volumeSettings = new(horizontal, vertical, jobs, localPublication, asyncPlanning, planner);
+    volumeSettings = new VolumeLodSettings(horizontal, vertical, jobs, localPublication, asyncPlanning, planner) { Ao = ao };
+}
+if (args is ["--ao-route", "alpine" or "vertical", var widthText, var heightText, var routeDirectory, var drawMode]
+    && volumeSettings is { } routeSettings && int.TryParse(widthText, out int routeWidth) &&
+    int.TryParse(heightText, out int routeHeight) && routeWidth is >= 320 and <= 4096 && routeHeight is >= 240 and <= 2160
+    && drawMode is "gpu" or "verify" or "legacy" or "cpu" or "pilot")
+    return AoIntegrationRoute.Run(args[1], routeWidth, routeHeight, routeDirectory, drawMode, routeSettings, detailRadius, verticalRadius);
+if (ao != null && args.Length != 0 && !args.Any(arg => arg is "--world" or "--materials" or "--place-material"))
+{
+    Console.Error.WriteLine("Use --ao on with an interactive volumetric world or the AO integration route.");
+    return 2;
 }
 if (shortVolumeReference && args is not ([] or ["--world", _] or ["--world", _, "--generator", "vertical"]))
 {
@@ -290,6 +306,7 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
+    Console.Error.WriteLine("Voxel AO: --volume-lod6 --ao on|off [--ao-radius 16..96] [--ao-strength 0..1] [--ao-masks 0..4096]. F8 toggles shading.");
     Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
     Console.Error.WriteLine("Alpine vertical flight: --alpine-altitude-flight <output.csv> [--textures on|off].");
     Console.Error.WriteLine("Texture tests: --texture-smoke cpu|gpu|verify|legacy, --texture-benchmark cpu|gpu, --texture-preview <output.ppm>.");

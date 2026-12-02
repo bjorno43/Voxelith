@@ -4,7 +4,7 @@ Voxelith is een C#-prototype voor een bewerkbare voxelwereld. Het draait op .NET
 
 De [roadmap](ROADMAP.md) bevat het doel van de proof of concept, de volgende ontwikkelstap en de afspraken om het werk in een nieuwe chat voort te zetten.
 
-De aparte build `AoPilot` vergelijkt lokale voxel-AO met dezelfde scène zonder AO. Bekijk de [GPU-beelden, meetresultaten en startopdracht](docs/benchmarks/2026-12-02-voxel-ao/README.md).
+De volumetrische renderer ondersteunt optionele voxel ambient occlusion (AO). De afzonderlijke build `AoPilot` bewaart de eerste [kwaliteitsproef](docs/benchmarks/2026-12-02-voxel-ao/README.md).
 
 ## Starten
 
@@ -21,6 +21,16 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 ~~~
 
 `alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
+
+### Voxel-AO uitproberen
+
+Start Alpine met contactverduistering onder overhangen, langs traptreden en bij bomen.
+
+~~~powershell
+dotnet run -c Release -- --world saves/alpine-ao.json --generator alpine --volume-lod6 --ao on --ao-radius 48 --ao-strength 0.6
+~~~
+
+Met **F8** wissel je op dezelfde geometrie tussen de ingestelde sterkte en nul. Start met `--ao off` of laat de AO-opties weg om ook de bronmaskers en extra meshbouw uit te schakelen. AO staat standaard uit. De radius is 16–96 wereldvoxels. Het detailvenster begrenst de bruikbare radius. De buitenste 16 voxels vormen de overgangszone. Binnenkomende geometrie krijgt voorrang wanneer de bronmaskers of de extra vertices het budget overschrijden. [GPU-vergelijking, kosten en bekende beperkingen](docs/benchmarks/2026-12-02-ao-integratie/README.md)
 
 ### Textuurdemo
 
@@ -64,6 +74,7 @@ Een bestaande v1/v2-wereld houdt haar schema. Maak voor brede edits eerst een ap
 | F4 | Profileropname van 15 seconden starten of eerder stoppen |
 | F5 | Nu opslaan of een mislukte save opnieuw proberen |
 | F6 / F7 | Radius van volledig geladen chunks verkleinen / vergroten |
+| F8 | Visuele AO wisselen wanneer de wereld met `--ao on` is geopend |
 
 ## Huidige wereld
 
@@ -137,7 +148,7 @@ Voor Hills, Flat en Alpine blijft kolomstreaming met quadtree-LOD de standaard. 
 
 Met `--volume-lod6 --volume-publication local` kunnen onafhankelijke meshgroepen afzonderlijk publiceren. `--volume-publication full` selecteert de volledige partitiewisseling en is de standaard. Gebruik `--publication-smoke` voor de regressietest met opzettelijk vertraagde uploads. [Publicatiebenchmark](docs/benchmarks/2026-12-01-volume-publication/README.md)
 
-Volumetrische LOD 0–6 gebruikt standaard `incremental + full`. `--volume-planner sync` kiest de synchrone afstandssolver, `async` de volledige workerplanner, en `topology` en `frontier` de tussenstappen van D2. Beide publicatiemodi zijn beschikbaar. Gebruik `--incremental-volume-smoke` voor pariteit over opeenvolgende selecties en `--async-volume-smoke` voor revisies en publicatie tijdens beweging. [D2-metingen](docs/benchmarks/2026-12-01-incremental-volume-planner/README.md)
+Volumetrische LOD 0–6 gebruikt standaard `incremental + full`. `--volume-planner sync` kiest de synchrone afstandssolver, `async` de volledige workerplanner, en `topology` en `frontier` de tussenstappen van D2. Zonder AO zijn beide publicatiemodi beschikbaar. Met AO worden topologiewissels volledig atomair gepubliceerd zodat ook hoekafhankelijkheden bij elkaar blijven. Gebruik `--incremental-volume-smoke` voor pariteit over opeenvolgende selecties en `--async-volume-smoke` voor revisies en publicatie tijdens beweging. [D2-metingen](docs/benchmarks/2026-12-01-incremental-volume-planner/README.md)
 
 De gearchiveerde foutgestuurde proef draait via `dotnet run -c QualityPilot -- --volume-quality-study alpine quality`. Kies `flat`, `hills`, `alpine` of `vertical`. Gebruik `distance` en `error` in plaats van `quality` voor de gepaarde Vulkan-routes. Een laatste getal stelt de foutdrempel in schermpixels in. [Technisch ontwerp](docs/error-based-lod.md) · [Meetresultaten](docs/benchmarks/2026-12-01-volume-quality-pilot/README.md)
 

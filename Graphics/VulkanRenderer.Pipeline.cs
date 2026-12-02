@@ -14,13 +14,17 @@ internal sealed unsafe partial class VulkanRenderer
     internal static bool StudyAoFade { get; set; }
     internal static float? StudyAoStrength { get; set; }
 #endif
+    private readonly VoxelAo? ao;
+    public Vector3 AoEye { get; set; }
+    public float AoStrength { get; set; }
+    public int AoRadius { get; set; }
     private byte[]? vertexCode;
     private byte[]? fragmentCode;
     private const ShaderStageFlags DrawStages = ShaderStageFlags.VertexBit;
 
     private void CreatePipeline(Format colorFormat)
     {
-        var push = new PushConstantRange(DrawStages, 0, (uint)(sizeof(Matrix4x4) + sizeof(Cell)));
+        var push = new PushConstantRange(DrawStages, 0, ao == null ? (uint)(sizeof(Matrix4x4) + sizeof(Cell)) : 112u);
         var materialsLayout = materialSetLayout;
         var layoutInfo = new PipelineLayoutCreateInfo
         {
@@ -83,6 +87,7 @@ internal sealed unsafe partial class VulkanRenderer
         if (!overlay && StudyAoStrength.HasValue)
             attributes[0].Format = Format.R32G32B32Sint;
 #endif
+        if (!overlay && ao != null) attributes[0].Format = Format.R32G32B32Sint;
         attributes[1] = new VertexInputAttributeDescription(1, 0, Format.R32Uint, 12);
         attributes[2] = new VertexInputAttributeDescription(2, 1, Format.R32G32B32Sint, 0);
         if (overlay)
@@ -195,7 +200,7 @@ internal sealed unsafe partial class VulkanRenderer
         }
     }
 
-    private static byte[] CompileShader(string filename, ShaderKind kind, string? palette = null)
+    private byte[] CompileShader(string filename, ShaderKind kind, string? palette = null)
     {
         using var stream = typeof(VulkanRenderer).Assembly.GetManifestResourceStream($"Voxelith.Shaders.{filename}")
             ?? throw new InvalidOperationException($"Missing shader {filename}.");
@@ -207,6 +212,9 @@ internal sealed unsafe partial class VulkanRenderer
                 "#define VOXEL_AO_STRENGTH " + strength.ToString("R", CultureInfo.InvariantCulture) + "\n" +
                 (StudyAoFade ? "#define VOXEL_AO_FADE 1\n" : ""));
 #endif
+        if (ao != null && filename is ("terrain.vert.glsl" or "terrain-batched.vert.glsl" or "terrain.frag.glsl"))
+            shader = shader.Insert(shader.IndexOf('\n') + 1,
+                "#define VOXEL_AO_STRENGTH 1\n#define VOXEL_AO_FADE 1\n#define VOXEL_AO_RANGE 1\n");
         if (palette != null)
             shader = shader.Replace("/* MATERIAL_PALETTE */", palette, StringComparison.Ordinal);
         return CompileSource(filename, kind, shader);

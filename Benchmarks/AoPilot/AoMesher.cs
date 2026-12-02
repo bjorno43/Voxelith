@@ -6,6 +6,25 @@ namespace Voxelith.Benchmarks;
 
 internal enum AoMode { Off, Corners, Exact, Unit }
 
+internal interface IAoReferenceScene
+{
+    bool Solid(Cell cell);
+    Vertex[] BaseMesh(VolumeBrick brick);
+}
+
+internal sealed class StreamingAoReference(VolumeGrid grid, VolumeGrid[][] neighbors, AoHalo halo,
+    MaterialRegistry? materials) : IAoReferenceScene
+{
+    public bool Solid(Cell p)
+    {
+        var o = grid.Brick.Origin;
+        return halo.Solid(p.X - o.X, p.Y - o.Y, p.Z - o.Z);
+    }
+    public Vertex[] BaseMesh(VolumeBrick brick) => VolumeSeams.Build(grid, neighbors, materials);
+    public VoxelGpuVertex[] Build() => System.Runtime.InteropServices.MemoryMarshal.Cast<Vertex, VoxelGpuVertex>(
+        AoMesher.Build(this, grid.Brick, AoMode.Exact).AsSpan()).ToArray();
+}
+
 internal static class AoMesher
 {
     // Wire bytes for the pilot's signed-integer Vulkan attribute. Surface retains its original layout.
@@ -27,7 +46,7 @@ internal static class AoMesher
     [ThreadStatic] private static byte[]? occupancy;
     internal static int Visibility(int a, int b, int corner) => a == 1 && b == 1 ? 0 : 3 - a - b - corner;
 
-    internal static Vertex[] Build(AoScene scene, VolumeBrick brick, AoMode mode)
+    internal static Vertex[] Build(IAoReferenceScene scene, VolumeBrick brick, AoMode mode)
     {
         var mesh = scene.BaseMesh(brick);
         if (mode == AoMode.Off || mesh.Length == 0) return mesh;

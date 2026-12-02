@@ -17,7 +17,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private readonly MaterialRegistry materials;
     private readonly int terrainHeight;
     private readonly Dictionary<MeshKey, Mesh> meshes = [];
-    private readonly Dictionary<MeshKey, Vertex[]> pendingMeshes = [];
+    private readonly Dictionary<MeshKey, TerrainMeshData> pendingMeshes = [];
     private readonly Dictionary<DeviceMemory, ulong>? deviceLocalAllocations;
     private readonly bool prewarmOverlay;
     public ulong DeviceLocalBytes { get; private set; }
@@ -56,8 +56,11 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private bool GpuCulling => TerrainMode is TerrainRenderMode.Gpu or TerrainRenderMode.Verify;
 
     public VulkanRenderer(IWindow window, MaterialRegistry materials, int terrainHeight, Vertex[] screenReticle, bool measure = false, TerrainRenderMode terrainMode = TerrainRenderMode.Legacy,
-        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false, bool defaultTextures = false)
+        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false, bool defaultTextures = false, VoxelAo? voxelAo = null)
     {
+        ao = voxelAo;
+        AoStrength = ao?.Strength ?? 0;
+        AoRadius = ao?.Radius ?? 0;
         textured = TextureOptions.Enabled ?? defaultTextures;
         this.window = window;
         this.materials = materials;
@@ -325,7 +328,9 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     public void SetVolumeMesh(VolumeMesh mesh, Vertex[] vertices)
         => SetBoundedMesh(MeshKey.Volume(mesh), vertices);
 
-    private void SetBoundedMesh(MeshKey key, Vertex[] vertices)
+    public void SetAoMesh(VolumeMesh mesh, VoxelGpuVertex[] vertices) => SetBoundedMesh(MeshKey.Volume(mesh), new(vertices));
+
+    private void SetBoundedMesh(MeshKey key, TerrainMeshData vertices)
     {
         if (vertices.Length == 0 && !meshes.ContainsKey(key))
             pendingMeshes.Remove(key);
@@ -406,7 +411,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
         phases.BufferManagement.End(phase);
     }
 
-    private Mesh UploadMesh(Vertex[] vertices)
+    private Mesh UploadMesh(TerrainMeshData vertices)
     {
         if (vertices.Length == 0)
             return default;
@@ -428,8 +433,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             Check(vk.BindBufferMemory(device, buffer, memory, 0), "Bind mesh buffer memory");
             void* destination;
             Check(vk.MapMemory(device, memory, 0, size, 0, &destination), "Map mesh buffer");
-            fixed (Vertex* source = vertices)
-                System.Buffer.MemoryCopy(source, destination, size, size);
+            vertices.Write(new Span<byte>(destination, checked((int)size)), ao != null);
             vk.UnmapMemory(device, memory);
             return new Mesh(buffer, memory, (uint)vertices.Length, requirements.Size);
         }

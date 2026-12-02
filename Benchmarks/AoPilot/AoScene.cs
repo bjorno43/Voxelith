@@ -3,7 +3,7 @@ using Voxelith.World;
 
 namespace Voxelith.Benchmarks;
 
-internal sealed class AoScene
+internal sealed class AoScene : IAoReferenceScene
 {
     internal static readonly Cell EditCell = new(-16, 16, 0);
     private sealed class Gallery : ISectionGenerator
@@ -118,11 +118,11 @@ internal sealed class AoScene
         var c = SectionCoord.FromCell(p);
         return Inside(c) ? sections[Index(c)] : null;
     }
-    internal bool Solid(Cell p)
+    public bool Solid(Cell p)
     {
         var coord = SectionCoord.FromCell(p);
         return Inside(coord) && (Source?.Solid(coord, p) ?? sections[Index(coord)]!.IsSolidAt(p));
     }
-    internal Vertex[] BaseMesh(VolumeBrick brick) => VolumeSeams.Build(Grid(brick),
+    public Vertex[] BaseMesh(VolumeBrick brick) => VolumeSeams.Build(Grid(brick),
         neighbors[brick].Select(face => Array.ConvertAll(face, Grid)).ToArray(), DemoMaterials.Registry);
 }

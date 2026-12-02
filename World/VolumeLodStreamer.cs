@@ -4,7 +4,7 @@ using Voxelith.Graphics;
 namespace Voxelith.World;
 
 internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMesh, Vertex[]> publish,
-    VolumeLodSettings? settings = null) : IDisposable
+    VolumeLodSettings? settings = null, Action<VolumeMesh, VoxelGpuVertex[]>? publishAo = null) : IDisposable
 {
     public const int JobLimit = 8;
     public const long MeshBytesLimit = 64 * 1024 * 1024;
@@ -28,11 +28,43 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
     private Stage? stage;
     private long nextStage, nextMesh;
     private long activeMeshBytes;
+    private readonly AoSources? aoSources = settings?.Ao is { } config ? new(terrain, config) : null;
+    private readonly HashSet<VolumeBrick> dirtyAo = [];
+    private long observedOccupancy = terrain.OccupancyRevision;
+    private Request? rejectedAo;
+    private long meshTicks, meshAllocations, meshReturnedBytes, meshJobs, aoMeshJobs, aoUploadBytes;
+#if VOXEL_AO_PILOT
+    internal bool ReferenceAoMesher { get; set; }
+#endif
+    internal bool MeasureMeshWork { get; set; }
+    internal long AoFallbacks { get; private set; }
+    internal double MeshWorkMs => Interlocked.Read(ref meshTicks) * 1000d / System.Diagnostics.Stopwatch.Frequency;
+    internal long MeshAllocations => Interlocked.Read(ref meshAllocations);
+    internal long MeshReturnedBytes => Interlocked.Read(ref meshReturnedBytes);
+    internal long MeshJobs => Interlocked.Read(ref meshJobs);
+    internal long AoMeshJobs => Interlocked.Read(ref aoMeshJobs);
+    internal long AoUploadBytes => Interlocked.Read(ref aoUploadBytes);
+    internal AoSources? Sources => aoSources;
+
+    internal int ActiveAoRadius
+    {
+        get
+        {
+            if (settings?.Ao is not { } config || activeRequest is not { } request || activeCoarse || activeAoDisabled) return 0;
+            // Keep the visual sphere inside the L0/L1 neighborhood guaranteed by ShouldRefine.
+            var f = request.Focus;
+            var box = request.Detail;
+            int edge = Math.Min(Math.Min(f.X - box.Columns.MinX, box.Columns.MaxX - f.X),
+                Math.Min(Math.Min(f.Z - box.Columns.MinZ, box.Columns.MaxZ - f.Z), Math.Min(f.Y - box.MinY, box.MaxY - f.Y)));
+            return Math.Clamp((edge + 2) * 16 - 2, 1, config.Radius);
+        }
+    }
+    private bool activeAoDisabled;
 
     private readonly record struct Request(SectionCoord Focus, SectionBox Detail);
-    private readonly record struct Entry(VolumeGrid Grid, VolumeGrid[][] Neighbors, VolumeMesh Mesh, int Vertices);
+    private readonly record struct Entry(VolumeGrid Grid, VolumeGrid[][] Neighbors, VolumeMesh Mesh, int Vertices, bool Ao = false);
     private readonly record struct GridJob(long Stage, VolumeBrick Brick, Task<VolumeGrid> Work);
-    private readonly record struct MeshJob(long Stage, VolumeGrid Grid, VolumeGrid[][] Neighbors, Task<Vertex[]> Work);
+    private readonly record struct MeshJob(long Stage, VolumeGrid Grid, VolumeGrid[][] Neighbors, Task<TerrainMeshData> Work, bool Ao);
 
     private sealed class Stage(long id, Request request, bool coarse, long revision, VolumeCut cut)
     {
@@ -45,6 +77,8 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         public Dictionary<VolumeBrick, Entry> Entries { get; set; } = [];
         public int GenerationIndex, MeshIndex, Missing;
         public long MeshBytes;
+        public bool AoPrepared, AoDisabled, AoOverflow;
+        public long AoRevision;
         public VolumePublication[]? Groups;
         public int GroupsCommitted;
         public Dictionary<VolumeBrick, VolumePublication> GroupByBrick { get; } = [];
@@ -106,6 +140,35 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         if (settings?.ErrorSamples?.Intersects(cell) == true) DiscardErrorSamples();
 #endif
         var section = SectionCoord.FromCell(cell);
+        if (aoSources != null)
+        {
+            if (terrain.EditRevision > observedRevision + 1)
+            {
+                aoSources.Clear();
+                grids.Clear();
+                allGridsDirty = true;
+                foreach (var (brick, entry) in active) if (entry.Ao) dirtyAo.Add(brick);
+            }
+            if (observedOccupancy != terrain.OccupancyRevision)
+            {
+                aoSources.Invalidate(section);
+                for (int level = 0; level <= 1; level++)
+                for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++)
+                for (int x = -1; x <= 1; x++)
+                {
+                    var brick = VolumeBrick.At(SectionCoord.FromCell(cell + new Cell(x, y, z)), level);
+                    if (active.TryGetValue(brick, out var entry) && entry.Ao)
+                    {
+                        dirtyAo.Add(brick);
+                        if (settings is { AsyncPlanning: true } && !allGridsDirty)
+                            asyncEdits = asyncEdits.Add(brick);
+                    }
+                }
+                observedOccupancy = terrain.OccupancyRevision;
+            }
+            rejectedAo = null;
+        }
         if (settings is not { AsyncPlanning: true }) editedSections.Add(section);
         observedRevision = terrain.EditRevision;
         for (int level = 0; level <= (settings.HasValue ? VolumeLodSettings.ExtendedRootLevel : VolumeBrick.RootLevel); level++)
@@ -148,6 +211,8 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
     public void Tick(SectionCoord focus, SectionBox detail, int pending, int available,
         Func<VolumeMesh, bool>? uploaded, ref FramePhases phases)
     {
+        if (aoSources != null && uploaded == null)
+            throw new InvalidOperationException("Volumetric AO needs upload status for atomic publication.");
         if (settings is { AsyncPlanning: true })
         {
             TickAsync(new(focus, detail), pending, available,
@@ -155,9 +220,13 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             return;
         }
         var phase = phases.Start();
-        if (observedRevision != terrain.EditRevision)
+        if (observedRevision != terrain.EditRevision || aoSources != null && observedOccupancy != terrain.OccupancyRevision)
         {
             Cancel();
+            observedOccupancy = terrain.OccupancyRevision;
+            activeRevision = -1;
+            aoSources?.Clear();
+            rejectedAo = null;
             grids.Clear();
             editedSections.Clear();
             observedRevision = terrain.EditRevision;
@@ -176,7 +245,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         CompleteMeshes(Math.Clamp(available, 0, PublishBudget));
         phases.LodResults.End(phase);
         phase = phases.Start();
-        if (stage is { } finished && finished.MeshBytes <= MeshBytesLimit)
+        if (stage is { AoOverflow: false } finished && finished.MeshBytes <= MeshBytesLimit)
         {
             if (finished.Groups != null)
             {
@@ -187,7 +256,9 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
                         entry.Vertices == 0 || uploaded(entry.Mesh)))
                     Commit(finished);
             }
-            else if (finished.Entries.Count == finished.Cut.Leaves.Count && pending == 0 && Published == publishedBefore)
+            else if (finished.Entries.Count == finished.Cut.Leaves.Count && pending == 0 && Published == publishedBefore &&
+                (aoSources == null || finished.Entries.Values.All(entry =>
+                    entry.Vertices == 0 || uploaded!(entry.Mesh))))
                 Commit(finished);
         }
         phases.LodCut.End(phase);
@@ -219,6 +290,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         if (target.Groups == null && target.Missing == 0)
             ScheduleMeshes(target, ref phases.VolumePlan, phases.Enabled && VolumePlanMetrics.Capture);
         phases.LodSchedule.End(phase);
+        if (RetryWithoutAo(target)) return;
         if (target.MeshBytes > MeshBytesLimit)
         {
             if (target.Coarse)
@@ -227,6 +299,16 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             BudgetFallbacks++;
             Cancel();
         }
+    }
+
+    private bool RetryWithoutAo(Stage target)
+    {
+        if (aoSources == null || target.Coarse || target.AoDisabled ||
+            !target.AoOverflow && target.MeshBytes <= MeshBytesLimit) return false;
+        rejectedAo = target.Request;
+        AoFallbacks++;
+        if (settings is { AsyncPlanning: true }) AbortAsyncStage(); else Cancel();
+        return true;
     }
 
     private bool HasCoverageMargin(VolumeCut cut, SectionCoord focus)
@@ -246,7 +328,7 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
 
     private Stage Begin(Request request, bool coarse, ref VolumePlanMetrics metrics)
     {
-        if (settings is { LocalPublication: true } && !coarse && activeCut != null)
+        if (aoSources == null && settings is { LocalPublication: true } && !coarse && activeCut != null)
         {
             var localCut = activeRequest == request && activeCoarse == coarse ? activeCut :
                 new VolumeCut(request.Focus, request.Detail, terrain.Bounds, coarse, settings, ref metrics);
@@ -274,11 +356,12 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
             return update;
         }
 
-        if (activeRequest == request && activeCut != null && activeCoarse == coarse && editedSections.Count != 0)
+        if ((aoSources == null || !activeAoDisabled && rejectedAo != request && !allGridsDirty) &&
+            activeRequest == request && activeCut != null && activeCoarse == coarse && editedSections.Count != 0)
         {
-            // The partition is unchanged. Only the edited leaves and their face neighbors can acquire new interfaces.
+            // Face neighbors own changed interfaces. Edge and corner neighbors may also carry changed AO.
             var prepare = metrics.Start();
-            var affected = new HashSet<VolumeBrick>();
+            var affected = new HashSet<VolumeBrick>(dirtyAo);
             foreach (var section in editedSections)
                 if (activeCut.At(section) is VolumeBrick brick)
                 {
@@ -354,12 +437,18 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
                 Discarded++;
                 continue;
             }
+            if (job.Ao && vertices.Packed == null)
+            {
+                stage.AoOverflow = true;
+                continue;
+            }
             var mesh = new VolumeMesh(job.Grid.Brick, ++nextMesh);
-            stage.Add(job.Grid.Brick, new(job.Grid, job.Neighbors, mesh, vertices.Length));
+            stage.Add(job.Grid.Brick, new(job.Grid, job.Neighbors, mesh, vertices.Length, job.Ao));
             if (vertices.Length == 0 || stage.MeshBytes > MeshBytesLimit)
                 continue;
             Voxelith.Benchmarks.EditChain.Current?.Mark("upload-queued", mesh.Brick);
-            publish(mesh, vertices);
+            if (vertices.Packed is { } packed) publishAo!(mesh, packed);
+            else publish(mesh, vertices.Ordinary!);
             Published++;
             budget--;
         }
@@ -450,20 +539,60 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
 
         var neighbors = keys == null ? ResolveNeighbors(packed) :
             keys.Select(side => side.Select(key => grids[key]).ToArray()).ToArray();
-        if (active.TryGetValue(brick, out var old) && ReferenceEquals(grid, old.Grid) &&
-            SameNeighbors(neighbors, old.Neighbors))
+        bool retained = active.TryGetValue(brick, out var old);
+        bool useAo = false;
+        if (settings?.Ao is { } config && !target.Coarse)
+        {
+            if (publishAo == null) throw new InvalidOperationException("The AO streamer requires a typed upload sink.");
+            if (!target.AoPrepared)
+            {
+                target.AoRevision = terrain.OccupancyRevision;
+                target.AoDisabled = rejectedAo == target.Request || !config.Fits(target.Request.Focus, terrain.Bounds);
+                if (target.AoDisabled && rejectedAo != target.Request) AoFallbacks++;
+                aoSources!.Move(target.Request.Focus);
+                target.AoPrepared = true;
+            }
+            useAo = !target.AoDisabled && config.Includes(target.Request.Focus, brick, retained && old.Ao);
+        }
+        if (retained && ReferenceEquals(grid, old.Grid) && old.Ao == useAo &&
+            (!useAo || !dirtyAo.Contains(brick)) && SameNeighbors(neighbors, old.Neighbors))
             target.Add(brick, old);
         else
         {
             var trace = Voxelith.Benchmarks.EditChain.Current;
             trace?.Mark("mesh-queued", brick);
+            var halo = useAo ? aoSources!.Capture(brick) : null;
             meshing.Add(new(target.Id, grid, neighbors, Task.Run(() =>
             {
                 trace?.Mark("mesh-start", brick);
-                var result = VolumeSeams.Build(grid, neighbors, terrain.Materials);
+                long started = MeasureMeshWork ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                long bytes = MeasureMeshWork ? GC.GetAllocatedBytesForCurrentThread() : 0;
+                TerrainMeshData result;
+                if (halo == null) result = new(VolumeSeams.Build(grid, neighbors, terrain.Materials));
+                else
+                {
+                    var packed =
+#if VOXEL_AO_PILOT
+                        ReferenceAoMesher ? new Voxelith.Benchmarks.StreamingAoReference(grid, neighbors, halo, terrain.Materials).Build() :
+#endif
+                        SectionMeshWork.BuildAo(grid, neighbors, halo, terrain.Materials);
+                    result = packed != null ? new(packed) : default;
+                }
+                if (MeasureMeshWork)
+                {
+                    Interlocked.Add(ref meshTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
+                    Interlocked.Add(ref meshAllocations, GC.GetAllocatedBytesForCurrentThread() - bytes);
+                    Interlocked.Add(ref meshReturnedBytes, result.Length * (long)VertexBytes);
+                    Interlocked.Increment(ref meshJobs);
+                    if (halo != null)
+                    {
+                        Interlocked.Increment(ref aoMeshJobs);
+                        Interlocked.Add(ref aoUploadBytes, (long)result.Length * VertexBytes);
+                    }
+                }
                 trace?.Mark("mesh-end", brick);
                 return result;
-            })));
+            }), useAo));
         }
     }
 
@@ -509,6 +638,9 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         activeCut = target.Cut;
         activeRequest = target.Request;
         activeRevision = target.Revision;
+        activeAoDisabled = target.AoDisabled;
+        allGridsDirty = false;
+        dirtyAo.Clear();
         activeCoarse = target.Coarse;
         Commits++;
         stage = null;

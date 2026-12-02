@@ -406,6 +406,14 @@ internal sealed unsafe partial class VulkanRenderer
         // GLSL reads the row-major System.Numerics matrix as its column-major transpose.
         vk.CmdPushConstants(commandBuffer, layout, DrawStages, 0, (uint)sizeof(Matrix4x4), &viewProjection);
 
+        if (ao != null)
+        {
+            var eye = new Cell((int)MathF.Floor(AoEye.X), (int)MathF.Floor(AoEye.Y), (int)MathF.Floor(AoEye.Z));
+            int* origin = stackalloc int[4] { eye.X, eye.Y, eye.Z, AoRadius };
+            var fraction = new Vector4(AoEye - eye.Position, AoStrength);
+            vk.CmdPushConstants(commandBuffer, layout, DrawStages, 80, 16, origin);
+            vk.CmdPushConstants(commandBuffer, layout, DrawStages, 96, 16, &fraction);
+        }
         long drawStart = measure ? Stopwatch.GetTimestamp() : 0;
         uint drawCalls = 0;
         uint? cpuVisible = null;

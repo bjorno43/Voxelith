@@ -6,14 +6,15 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | Ondoorzichtige textures per zijde, wereldvaste herhaling en sRGB-mipmapping op beide renderpaden. De 16-byte vertex en het 24-bit materiaalslot uit M3 (`96b9917`) blijven de basis. [GPU-beelden, regressies en benchmark](docs/benchmarks/2026-12-02-textures/README.md) |
+| Laatste mijlpaal | Optionele voxel-AO in de interactieve volumetrische renderer. Vier hoekniveaus in een 16-byte terreinvertex, gedeelde bronmaskers en begrensde opbouw op LOD 0/1. [Integratie en GPU-metingen](docs/benchmarks/2026-12-02-ao-integratie/README.md) |
+| Textuurreferentie | Ondoorzichtige textures per zijde, wereldvaste herhaling en sRGB-mipmapping op beide renderpaden. [Beelden en benchmark](docs/benchmarks/2026-12-02-textures/README.md) |
 | Verificatie | `--incremental-volume-smoke` vergelijkt cuts, bladdelta’s, buren en groepen over 216 snapshots. De 160 gepaarde vergelijkingsruns en de stresstest van 63 seconden behielden de planningstabiliteit uit D1. [Meetmatrix](docs/benchmarks/2026-12-01-incremental-volume-planner/matrix.csv) |
 | Alpine-hoogtevlucht | De camera stuurt LOD-verfijning ook boven en onder de wereld. Voxelresidentie eindigt bij de wereldgrens. [Reproductie op `99e2e75`, correctie en GPU-dieptemetingen](docs/benchmarks/2026-12-02-alpine-hoogtevlucht/README.md) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Zonder materiaalcatalogus gebruiken nieuwe ondiepe werelden v1 en standaard kolomstreaming. Vertical start dan met v2 en volumetrische LOD 0–6. V3-kopieën behouden hun schema op beide renderpaden. Volumetrische standaard is `incremental + full` met GPU-frustumculling op ondersteunde hardware. |
 | Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
 | Kwaliteitskeuze | De tweede proef vond bij vergelijkbare driehoeken en bytes vooral winst op Flat. Op Hills, Alpine en Vertical bood de geschatte foutreductie gemiddeld geen voordeel boven celgrootteprioriteit. De interactieve demo behoudt afstandsgestuurde LOD. [Besluit en meetgegevens](docs/benchmarks/2026-12-01-volume-split-gain/README.md) |
-| Voxel-AO | Een afzonderlijke proef vergelijkt greedy samenvoegen, twee bezettingsbronnen en 16-byte vertexpacking. Gedeelde bronbezetting gaf bij de boom/trap een p99 van 0,97 procentpunt verschil tussen LOD-selecties. De interactieve build gebruikt het bestaande textuurpad. [Ontwerp, GPU-beelden en meetresultaten](docs/benchmarks/2026-12-02-voxel-ao/README.md) |
-| Vervolg | Bespreek integratie van AO in het bestaande vlakmasker met een begrensde bronhalo nabij de camera. Toets geometriekosten en editlatency op de Alpine- en Vertical-routes. |
+| Voxel-AO | De [eerste proef](docs/benchmarks/2026-12-02-voxel-ao/README.md) is de visuele referentie. In 24 streamingruns bleef de p99 tijdens de AO-vlucht 1,95–3,15 ms. De geometriekosten waren het hoogst op Alpine. |
+| Vervolg | Handmatige acceptatie van contactdonkerte, beweging door het bereik en het verschijnen van nieuwe dekking na een teleport. AO blijft opt-in. |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 

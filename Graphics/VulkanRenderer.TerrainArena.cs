@@ -44,11 +44,11 @@ internal sealed unsafe partial class VulkanRenderer
     public ulong TerrainArenaBytes => vertexArena.Bytes;
     public (ulong Holes, ulong Free, ulong LargestFree, int Ranges) MeasureArenaFree()
     {
-        ulong holes = 0, tail = vertexArena.Bytes - (ulong)arenaEnd * (ulong)sizeof(Vertex);
+        ulong holes = 0, tail = vertexArena.Bytes - (ulong)arenaEnd * (ulong)VoxelGpuVertex.Stride;
         ulong largest = tail;
         foreach (var range in freeVertices)
         {
-            ulong bytes = (ulong)range.Count * (ulong)sizeof(Vertex);
+            ulong bytes = (ulong)range.Count * (ulong)VoxelGpuVertex.Stride;
             holes += bytes;
             largest = Math.Max(largest, bytes);
         }
@@ -151,15 +151,14 @@ internal sealed unsafe partial class VulkanRenderer
         FreeMemory(buffer.Memory);
     }
 
-    private Mesh UploadToArena(Vertex[] vertices, ulong batchVerticesLeft, ref FramePhases phases)
+    private Mesh UploadToArena(TerrainMeshData vertices, ulong batchVerticesLeft, ref FramePhases phases)
     {
         uint count = (uint)vertices.Length;
         var phase = phases.Start();
         uint first = ReserveVertices(count, batchVerticesLeft, ref phases);
         phases.BufferManagement.End(phase);
-        ulong size = count * (ulong)sizeof(Vertex);
-        fixed (Vertex* source = vertices)
-            System.Buffer.MemoryCopy(source, (Vertex*)vertexArena.Address + first, size, size);
+        ulong size = count * (ulong)VoxelGpuVertex.Stride;
+        vertices.Write(new Span<byte>((byte*)vertexArena.Address + first * (ulong)VoxelGpuVertex.Stride, checked((int)size)), ao != null);
         return new Mesh(default, default, count, size, first);
     }
 
@@ -180,7 +179,7 @@ internal sealed unsafe partial class VulkanRenderer
 
         uint first = arenaEnd;
         uint end = checked(first + count);
-        ulong required = end * (ulong)sizeof(Vertex);
+        ulong required = end * (ulong)VoxelGpuVertex.Stride;
         if (required > vertexArena.Bytes)
         {
             if (migrationPrefix != 0)
@@ -191,7 +190,7 @@ internal sealed unsafe partial class VulkanRenderer
             ulong size = Math.Max(4ul * 1024 * 1024, vertexArena.Bytes * 2);
             var create = phases.Start();
             uint batchEnd = checked((uint)(first + batchVerticesLeft));
-            ulong batchBytes = batchEnd * (ulong)sizeof(Vertex);
+            ulong batchBytes = batchEnd * (ulong)VoxelGpuVertex.Stride;
             if (batchBytes > TerrainArenaLimit)
                 throw new InvalidOperationException("The terrain arena exceeded its configured capacity.");
             size = Math.Min(size, TerrainArenaLimit);
@@ -246,7 +245,7 @@ internal sealed unsafe partial class VulkanRenderer
             return;
 
         var start = phases.Start();
-        ulong size = migrationPrefix * (ulong)sizeof(Vertex);
+        ulong size = migrationPrefix * (ulong)VoxelGpuVertex.Stride;
         bool timestamps = timed && timestampQueries.Handle != 0;
         if (timestamps)
             vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.TransferBit, timestampQueries, 2);
@@ -286,7 +285,7 @@ internal sealed unsafe partial class VulkanRenderer
             {
                 if (mesh.FirstVertex >= retiredPrefix)
                     continue;
-                ulong offset = mesh.FirstVertex * (ulong)sizeof(Vertex);
+                ulong offset = mesh.FirstVertex * (ulong)VoxelGpuVertex.Stride;
                 int bytes = checked((int)mesh.AllocationBytes);
                 var oldData = new ReadOnlySpan<byte>((byte*)retiredArena.Address + offset, bytes);
                 var newData = new ReadOnlySpan<byte>((byte*)vertexArena.Address + offset, bytes);
