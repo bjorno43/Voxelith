@@ -56,8 +56,9 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
     private bool GpuCulling => TerrainMode is TerrainRenderMode.Gpu or TerrainRenderMode.Verify;
 
     public VulkanRenderer(IWindow window, MaterialRegistry materials, int terrainHeight, Vertex[] screenReticle, bool measure = false, TerrainRenderMode terrainMode = TerrainRenderMode.Legacy,
-        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false)
+        bool interactivePresentation = false, bool enableProfiler = false, bool enableDepthProbe = false, bool enableColorProbe = false, bool defaultTextures = false)
     {
+        textured = TextureOptions.Enabled ?? defaultTextures;
         this.window = window;
         this.materials = materials;
         this.terrainHeight = terrainHeight;
@@ -149,8 +150,13 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             Console.WriteLine("GPU culling is unavailable. Using CPU frustum culling.");
             TerrainMode = TerrainRenderMode.Cpu;
         }
+        vk.GetPhysicalDeviceFeatures(physicalDevice, out var availableFeatures);
+        vk.GetPhysicalDeviceProperties(physicalDevice, out var deviceProperties);
+        Anisotropy = textured && availableFeatures.SamplerAnisotropy
+            ? Math.Min(TextureOptions.Anisotropy, deviceProperties.Limits.MaxSamplerAnisotropy) : 1f;
         var enabledFeatures = new PhysicalDeviceFeatures
         {
+            SamplerAnisotropy = Anisotropy > 1,
             MultiDrawIndirect = GpuCulling,
             DrawIndirectFirstInstance = GpuCulling
         };

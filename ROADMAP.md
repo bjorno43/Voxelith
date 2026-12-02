@@ -6,12 +6,12 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste mijlpaal | M3. Brede materiaalidentiteiten werken in interactieve edits, grove LOD en beide renderpaden. Een 16-byte vertex bevat een 24-bit slot voor de Vulkan-materiaaltabel. [Meetverslag en regressies](docs/benchmarks/2026-12-01-wide-materials/README.md) |
+| Laatste mijlpaal | Ondoorzichtige textures per zijde, wereldvaste herhaling en sRGB-mipmapping op beide renderpaden. De 16-byte vertex en het 24-bit materiaalslot uit M3 (`96b9917`) blijven de basis. [GPU-beelden, regressies en benchmark](docs/benchmarks/2026-12-02-textures/README.md) |
 | Verificatie | `--incremental-volume-smoke` vergelijkt cuts, bladdelta’s, buren en groepen over 216 snapshots. De 160 gepaarde vergelijkingsruns en de stresstest van 63 seconden behielden de planningstabiliteit uit D1. [Meetmatrix](docs/benchmarks/2026-12-01-incremental-volume-planner/matrix.csv) |
 | Huidige bouw | .NET 10, Silk.NET en Vulkan 1.3. Zonder materiaalcatalogus gebruiken nieuwe ondiepe werelden v1 en standaard kolomstreaming. Vertical start dan met v2 en volumetrische LOD 0–6. V3-kopieën behouden hun schema op beide renderpaden. Volumetrische standaard is `incremental + full` met GPU-frustumculling op ondersteunde hardware. |
 | Huidige grenzen | Een verre teleport kan wachten op de eerstvolgende grove dekking. Installatie heeft een doelbudget van 1 ms per renderframe. De benchmarks registreren de daadwerkelijke overschrijdingen. |
 | Kwaliteitskeuze | De tweede proef vond bij vergelijkbare driehoeken en bytes vooral winst op Flat. Op Hills, Alpine en Vertical bood de geschatte foutreductie gemiddeld geen voordeel boven celgrootteprioriteit. De interactieve demo behoudt afstandsgestuurde LOD. [Besluit en meetgegevens](docs/benchmarks/2026-12-01-volume-split-gain/README.md) |
-| Vervolg | Textures, transparante rendering en belichting vragen eigen ontwerp, metingen en acceptatie. De M2-referentie voor detailpaletten staat in `fe3f50a`. [M2-metingen](docs/benchmarks/2026-12-01-section-palettes/README.md) |
+| Vervolg | Handmatige playtest van textuurschaal, oriëntatie en rust op afstand. Transparante rendering, ambient occlusion, schaduwen en belichting zijn afzonderlijke mijlpalen. [Materiaalreferentie M3](docs/benchmarks/2026-12-01-wide-materials/README.md) |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 

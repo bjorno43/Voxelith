@@ -7,6 +7,14 @@ using Voxelith.Graphics;
 using Voxelith.World;
 
 const int seed = 1337;
+try { TextureOptions.Configure(ref args); }
+catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--texture-preview", var output])
+    return TextureDrawStudy.Run(TerrainRenderMode.Gpu, output);
+if (args is ["--texture-benchmark", "cpu" or "gpu"])
+    return TextureDrawStudy.Run(Enum.Parse<TerrainRenderMode>(args[1], true));
+if (args is ["--texture-smoke", "cpu" or "gpu" or "verify" or "legacy"])
+    return TextureSmoke.Run(Enum.Parse<TerrainRenderMode>(args[1], true));
 if (args is ["--wide-material-smoke"]) return WideMaterialSmoke.Run();
 if (args is ["--lod-material-study"]) return LodMaterialStudy.Run(seed);
 if (args is ["--material-gpu-study", var size, var culling, .. var extra] && int.TryParse(size, out int visible)
@@ -277,6 +285,8 @@ else if (args is ["--world", var newWorldPath, "--generator", var generatorId])
 if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && !lodBenchmark && profilerBenchmarkMode == null)
 {
     Console.Error.WriteLine("Usage: dotnet run -- [--world <file> [--generator hills|flat|alpine|vertical]] [--detail-radius <chunks>] [--vertical-radius <sections>]");
+    Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
+    Console.Error.WriteLine("Texture tests: --texture-smoke cpu|gpu|verify|legacy, --texture-benchmark cpu|gpu, --texture-preview <output.ppm>.");
     Console.Error.WriteLine("Interactive materials: --materials <catalog.json> [--place-material <namespace:key>]. New worlds with a catalog use v3.");
     Console.Error.WriteLine("Material saves: --convert-save <v1-or-v2-file> <new-v3-file> [--legacy-material-map <json>] | --material-save-smoke");
     Console.Error.WriteLine("Technical terrain: --alpine-benchmark [gpu|verify], --vertical-benchmark [tall|verify], --volume-benchmark [tall|verify|stress], --volume-sight or --compat-benchmark <hills|flat|alpine> <legacy|volume>");

@@ -6,7 +6,7 @@ namespace Voxelith.Demo;
 internal static class DemoMaterials
 {
     public const Material Grass = 1, Soil = 2, Stone = 3, Slate = 4, Snow = 5, Bark = 6, Leaves = 7, Marker = 8;
-    private sealed record CatalogEntry(string Key, string Name, float[] Top, float[] Side, float[] Bottom, bool LandscapeTint = false);
+    private sealed record CatalogEntry(string Key, string Name, float[] Top, float[] Side, float[] Bottom, bool LandscapeTint = false, FaceTextures? Textures = null);
     public static MaterialRegistry LoadCatalog(string path)
     {
         CatalogEntry[] entries;
@@ -23,21 +23,24 @@ internal static class DemoMaterials
         {
             if (e == null || string.IsNullOrWhiteSpace(e.Name)) throw new InvalidDataException("Missing material name.");
             MaterialRegistry.ValidateKey(e.Key);
-            definitions.Add(new(e.Key, new(e.Name, Rgb(e.Top), Rgb(e.Side), Rgb(e.Bottom), e.LandscapeTint)));
+            definitions.Add(new(e.Key, new(e.Name, Rgb(e.Top), Rgb(e.Side), Rgb(e.Bottom), e.LandscapeTint, e.Textures)));
         }
         return new(definitions);
         static Vector3 Rgb(float[]? value) => value is [var r, var g, var b] && value.All(v => float.IsFinite(v) && v >= 0 && v <= 1)
             ? new(r, g, b) : throw new InvalidDataException("Material colors require three linear RGB values in [0,1].");
     }
 
+    private static FaceTextures Block(string name) => FaceTextures.All("voxelith:block/" + name);
     public static MaterialRegistry Registry { get; } = new([
-        new("voxelith:grass", new("Grass", new(.23f, .48f, .17f), new(.26f, .37f, .14f), new(.38f, .23f, .13f), true)),
-        new("voxelith:soil", new("Soil", new Vector3(.38f, .23f, .13f), true)),
-        new("voxelith:stone", new("Stone", new Vector3(.35f, .35f, .39f))),
-        new("voxelith:slate", new("Slate", new Vector3(.20f, .25f, .31f))),
-        new("voxelith:snow", new("Snow", new Vector3(.73f, .83f, .89f))),
-        new("voxelith:bark", new("Bark", new(.39f, .24f, .10f), new(.24f, .13f, .065f), new(.35f, .20f, .09f))),
-        new("voxelith:leaves", new("Leaves", new Vector3(.12f, .36f, .16f), true)),
+        new("voxelith:grass", new("Grass", new(.23f, .48f, .17f), new(.26f, .37f, .14f), new(.38f, .23f, .13f), true,
+            Block("grass_side") with { Top = "voxelith:block/grass", Bottom = "voxelith:block/soil" })),
+        new("voxelith:soil", new("Soil", new(.38f, .23f, .13f), true, Block("soil"))),
+        new("voxelith:stone", new("Stone", new(.35f, .35f, .39f), textures: Block("stone"))),
+        new("voxelith:slate", new("Slate", new(.20f, .25f, .31f), textures: Block("slate"))),
+        new("voxelith:snow", new("Snow", new(.73f, .83f, .89f), textures: Block("snow"))),
+        new("voxelith:bark", new("Bark", new(.39f, .24f, .10f), new(.24f, .13f, .065f), new(.35f, .20f, .09f),
+            Textures: Block("bark") with { Top = "voxelith:block/rings", Bottom = "voxelith:block/rings" })),
+        new("voxelith:leaves", new("Leaves", new(.12f, .36f, .16f), true, Block("leaves"))),
         new("voxelith:marker", new("Benchmark marker", new Vector3(.81f, .14f, .29f)))]);
 }
 

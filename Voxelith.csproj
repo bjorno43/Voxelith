@@ -23,5 +23,6 @@
     <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Shaderc" Version="2.23.0" />
     <EmbeddedResource Include="Shaders/*.glsl" />
+    <EmbeddedResource Include="Textures/*.tga" LogicalName="voxelith:block/%(Filename)" />
   </ItemGroup>
 </Project>

@@ -30,7 +30,7 @@ internal sealed unsafe partial class VulkanRenderer
         pipeline = CreateGraphicsPipeline(colorFormat, vertexCode ??= CompileShader(
             SharedTerrain ? "terrain-batched.vert.glsl" : "terrain.vert.glsl", ShaderKind.VertexShader),
             fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
-                FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n")), overlay: false);
+                (textured ? "#define TEXTURED_TERRAIN 1\n" : "") + FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n")), overlay: false);
     }
 
     private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[] fragmentSpirv, bool overlay)

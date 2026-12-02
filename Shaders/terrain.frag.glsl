@@ -20,6 +20,21 @@ vec4 materialColor(uint slot, uint face) {
 }
 /* END_MATERIAL_TABLE */
 
+#ifdef TEXTURED_TERRAIN
+layout(set=0, binding=1) uniform sampler2DArray albedo;
+layout(std430, set=0, binding=2) readonly buffer FaceLayers { uint layers[]; };
+// One repeat per world voxel. Every integer brick origin is zero modulo that period.
+// Keep the interpolant local and unwrapped for precision and continuous derivatives.
+vec2 faceUV(vec3 p, uint face) {
+    if (face == 0u) return vec2(-p.z, -p.y);
+    if (face == 1u) return vec2( p.z, -p.y);
+    if (face == 2u) return vec2( p.x,  p.z);
+    if (face == 3u) return vec2( p.x, -p.z);
+    if (face == 4u) return vec2( p.x, -p.y);
+    return vec2(-p.x, -p.y);
+}
+#endif
+
 uint voxelHash(ivec3 voxel) {
     uvec3 bits = uvec3(voxel);
     uint hash = (bits.x * 0x8da6b343u) ^ (bits.y * 0xd8163841u) ^ (bits.z * 0xcb1ab31fu);
@@ -55,6 +70,13 @@ void main() {
 
     vec4 definition = materialColor(material, direction);
     vec3 color = definition.rgb;
+#ifdef TEXTURED_TERRAIN
+    uint layer = layers[material * 6u + direction];
+    vec2 uv = faceUV(localPosition, direction);
+    vec2 dx = faceUV(dFdx(localPosition), direction), dy = faceUV(dFdy(localPosition), direction);
+    if (layer != 0xffffffffu)
+        color = textureGrad(albedo, vec3(uv, float(layer)), dx, dy).rgb;
+#endif
     if (definition.a > 0.0) {
         float tint = landscapeTint(vec2(chunkOrigin.xz) + localPosition.xz);
         color *= mix(vec3(.85, .94, .91), vec3(1.14, 1.06, .83), tint);

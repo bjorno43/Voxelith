@@ -53,9 +53,14 @@ internal sealed unsafe partial class VulkanRenderer
 
         var format = formats.FirstOrDefault(it => it.Format == Format.B8G8R8A8Srgb && it.ColorSpace == ColorSpaceKHR.SpaceSrgbNonlinearKhr);
         if (format.Format == Format.Undefined)
+            format = formats.FirstOrDefault(it => it.Format == Format.R8G8B8A8Srgb && it.ColorSpace == ColorSpaceKHR.SpaceSrgbNonlinearKhr);
+        if (format.Format == Format.Undefined)
             format = formats[0];
         if (format.Format == Format.Undefined)
             format.Format = Format.B8G8R8A8Srgb;
+        if (textured && (format.ColorSpace != ColorSpaceKHR.SpaceSrgbNonlinearKhr ||
+            format.Format is not (Format.B8G8R8A8Srgb or Format.R8G8B8A8Srgb)))
+            throw new NotSupportedException("Opaque terrain textures require an sRGB surface. Use --textures off on this display.");
 
         extent = capabilities.CurrentExtent;
         if (extent.Width == uint.MaxValue)
@@ -552,7 +557,7 @@ internal sealed unsafe partial class VulkanRenderer
     }
 
     private void Transition(Image image, ImageAspectFlags aspect, ImageLayout oldLayout, ImageLayout newLayout,
-        PipelineStageFlags sourceStage, PipelineStageFlags destinationStage, AccessFlags sourceAccess, AccessFlags destinationAccess)
+        PipelineStageFlags sourceStage, PipelineStageFlags destinationStage, AccessFlags sourceAccess, AccessFlags destinationAccess, uint levels = 1, uint layers = 1)
     {
         var barrier = new ImageMemoryBarrier
         {
@@ -564,7 +569,7 @@ internal sealed unsafe partial class VulkanRenderer
             SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
             DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
             Image = image,
-            SubresourceRange = new ImageSubresourceRange(aspect, 0, 1, 0, 1)
+            SubresourceRange = new ImageSubresourceRange(aspect, 0, levels, 0, layers)
         };
         vk.CmdPipelineBarrier(commandBuffer, sourceStage, destinationStage, 0, 0, null, 0, null, 1, &barrier);
     }

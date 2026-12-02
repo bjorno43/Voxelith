@@ -11,9 +11,22 @@ internal static class VoxelMaterial
     public const Material Air = 0;
 }
 
-internal readonly record struct MaterialDefinition(string Name, Vector3 Top, Vector3 Side, Vector3 Bottom, bool LandscapeTint = false)
+// Face order matches the mesher. Null selects the existing solid face color.
+internal sealed record FaceTextures(string? East = null, string? West = null, string? Top = null,
+    string? Bottom = null, string? South = null, string? North = null)
 {
-    public MaterialDefinition(string name, Vector3 color, bool landscapeTint = false) : this(name, color, color, color, landscapeTint) { }
+    public string? this[int face] => face switch
+    {
+        0 => East, 1 => West, 2 => Top, 3 => Bottom, 4 => South, 5 => North,
+        _ => throw new ArgumentOutOfRangeException(nameof(face))
+    };
+    public static FaceTextures All(string key) => new(key, key, key, key, key, key);
+}
+
+internal readonly record struct MaterialDefinition(string Name, Vector3 Top, Vector3 Side, Vector3 Bottom, bool LandscapeTint = false, FaceTextures? Textures = null)
+{
+    public MaterialDefinition(string name, Vector3 color, bool landscapeTint = false, FaceTextures? textures = null)
+        : this(name, color, color, color, landscapeTint, textures) { }
 }
 
 internal sealed class MaterialRegistry
@@ -49,6 +62,9 @@ internal sealed class MaterialRegistry
         {
             if (index == 0) return new Entry(0, key, new("Air", Vector3.Zero), false, 0);
             bool present = installed.TryGetValue(key, out var definition);
+            if (present && definition.Textures is { } textures)
+                for (int face = 0; face < 6; face++)
+                    if (textures[face] is { } asset) ValidateKey(asset);
             uint slot = present ? nextSlot++ : (missingSlot ??= nextSlot++);
             return new Entry((uint)index, key, present ? definition : Missing, !present, slot);
         }).ToArray();

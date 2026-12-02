@@ -288,7 +288,7 @@ internal sealed class VerticalBenchmark(int seed, int horizontalRadius, int vert
             Route = longStress ? "volume-teleports-63s-v1" : stress ? "volume-teleports-v1" : "vertical-xyz-v1",
             VolumetricLod = volumetric,
             Seed = seed, WorldBounds = terrain.Bounds, HorizontalRadius = horizontalRadius, VolumeSettings = volumeSettings,
-            VerticalRadius = verticalRadius, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth,
+            VerticalRadius = verticalRadius, graphics.TextureMetrics, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth,
             graphics.RenderHeight, Renderer = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),
             FirstCoverageSeconds = firstCoverage, FirstDetailSeconds = firstDetail, InitialLoadSeconds = settledAt,
             RecoverySeconds = Math.Max(0, finishedAt!.Value - flightAt!.Value - RouteSeconds),

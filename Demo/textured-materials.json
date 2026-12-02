@@ -1,0 +1,18 @@
+[
+  {
+    "key": "demo:koper", "name": "Koper",
+    "top": [0.85, 0.44, 0.18], "side": [0.62, 0.28, 0.10], "bottom": [0.38, 0.15, 0.06],
+    "textures": {
+      "east": "voxelith:block/copper", "west": "voxelith:block/copper", "top": "voxelith:block/copper",
+      "bottom": "voxelith:block/copper", "south": "voxelith:block/copper", "north": "voxelith:block/copper"
+    }
+  },
+  {
+    "key": "demo:richting", "name": "Oriëntatie",
+    "top": [1, 1, 1], "side": [1, 1, 1], "bottom": [1, 1, 1],
+    "textures": {
+      "east": "voxelith:block/diagnostic", "west": "voxelith:block/diagnostic", "top": "voxelith:block/diagnostic",
+      "bottom": "voxelith:block/diagnostic", "south": "voxelith:block/diagnostic", "north": "voxelith:block/diagnostic"
+    }
+  }
+]

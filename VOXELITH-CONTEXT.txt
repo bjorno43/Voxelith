@@ -1,5 +1,5 @@
 VOXELITH — PROJECTOVERDRACHT
-1 december 2026
+2 december 2026
 
 Bron: de leesbare geschiedenis van de Codex-chat “Verken Voxelith-engine
 haalbaarheid” (01a22890-0090-77e2-94a6-d4b3489fd6eb), de werkmap en de
@@ -37,7 +37,7 @@ secties is de besparing 76,0% met dezelfde 120.318 vertices. Vergelijk
 voor de vier routes ook metadata, workergeheugen en edit-to-present.
 Meetmatrix, beperkingen en reproductie staan in
 docs/benchmarks/2026-12-01-section-palettes/README.md.
-M3 gebruikt lokale stemmen op 32-bit identiteit, verpakte pagina's met zes
+M3 is afgerond in checkpoint 96b9917. M3 gebruikt lokale stemmen op 32-bit identiteit, verpakte pagina's met zes
 vlakmaterialen en een 24-bit GPU-slot in dezelfde 16-byte vertex. Ontbrekende
 sleutels delen één magenta tabelrij. De sleutel blijft behouden in de wereld.
 --materials <catalogus.json> opent een nieuwe wereld in v3. Bestaande
@@ -49,7 +49,27 @@ meshchecksums. Bij GPU-culling op de RTX 2070 SUPER steeg de synthetische
 GPU-tijd van 0,061 ms bij acht naar 0,076 ms bij 4.096 zichtbare materialen.
 De M2-editvertraging zit deels vóór de meshqueue in hercodering en de eerste
 aanroepen onder tiered compilation. De productie-instellingen zijn behouden.
-Textures, transparante rendering en belichting zijn volgende mijlpalen.
+De eerste grafische uitbreiding voegt ondoorzichtige textures en mipmapping toe.
+De interactieve demo vraagt standaard textures en 4x anisotropie. Met
+--textures off gebruik je M3-kleuren op dezelfde wereld. De historische
+benchmarkopdrachten gebruiken standaard het kleurpad. Het register koppelt
+zes afzonderlijke vlakken aan assetsleutels. De Vulkan-array deelt afbeeldingen,
+herhaalt per wereldvoxel en gebruikt zes lineair opgebouwde sRGB-mipniveaus.
+De save bewaart uitsluitend de materiaalidentiteit. Een ontbrekend asset is
+geel-zwart, een ontbrekende materiaaldefinitie houdt de magenta fallback.
+Demo/textured-materials.json voegt plaatsbaar koper en een richtingsblok toe.
+
+Referentiekaart en driver: RTX 2070 SUPER, 621.01. In de vaste 1080p-scène
+steeg de GPU-tijd bij GPU-culling van 0,182 naar 0,228 ms met 4x filtering.
+Alle 24 vaste runs hadden dezelfde 1.324.608 bytes vertices. De zestien
+streamingruns behielden per wereld de piek in actieve meshbytes. De standaardset
+kost 54.600 texelbytes inclusief mips, 81.920 bytes Vulkan-imagereservering
+en 216 bytes inhoud in de extra vlakindextabel. De GPU-regressie leest
+201.348 pixels per tekenmodus terug en controleert alle zes zijden, negatieve
+coördinaten, twee aangrenzende LOD's en een verplaatste vertexarena.
+Meetgegevens, validatielogs en twee GPU-beelden staan in
+docs/benchmarks/2026-12-02-textures/README.md. De README bevat het democommando.
+Een handmatige playtest staat open. Transparantie en belichting krijgen eigen mijlpalen.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de
@@ -399,8 +419,8 @@ C. MESHING, SHADERS EN MATERIAALIDENTITEIT
   remeshingwerk. Geometriechecks vergeleken vlakdekking inclusief grensedit.
 - Textuurresolutie is iets anders dan voxelresolutie. Texturen kunnen
   gedeeld worden en over greedy quads per voxel herhalen. Een ongecomprimeerde
-  1024² RGBA-textuur met mipmaps kost ongeveer 5,3 MiB. Dit was een besproken
-  toekomstoptie, geen geïmplementeerde texturepipeline. Extra subvoxelgeometrie
+  1024² RGBA-textuur met mipmaps kost ongeveer 5,3 MiB. De huidige texturepipeline
+  gebruikt 32² per laag. De genoemde 1024² was een eerdere capaciteitsraming. Extra subvoxelgeometrie
   heeft wel directe gevolgen voor meshing en geometrie.
 Bron: export regels 225–319 en 599–612.
 

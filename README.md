@@ -20,6 +20,18 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 
 `alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
 
+### Textuurdemo
+
+Start Alpine met gras, aarde, steen, leisteen, sneeuw, boomschors en ondoorzichtige bladeren. De meegeleverde catalogus voegt plaatsbaar koper en een oriëntatieblok met een pijl en vier gekleurde hoeken toe. De rechtermuisknop plaatst koper. Met `[` en `]` wissel je van materiaal.
+
+~~~powershell
+dotnet run -c Release -- --world saves/textuurdemo.json --generator alpine --volume-lod6 --materials Demo/textured-materials.json --place-material demo:koper
+~~~
+
+De interactieve renderer gebruikt standaard textures en vraagt 4× anisotropische filtering aan. Gebruik `--anisotropy 1` voor trilineaire verkleining zonder anisotropie, of `--textures off` voor de kleuren uit M3. Beide keuzes werken op dezelfde save. [GPU-beeld van Alpine en de gepaarde vergelijking](docs/benchmarks/2026-12-02-textures/README.md)
+
+Een catalogus kan onder `textures` per zijde een assetsleutel opgeven met `east`, `west`, `top`, `bottom`, `south` en `north`. Weggelaten zijden gebruiken de materiaalkleur en eventuele landschapstint. Verschillende zijden en materialen kunnen dezelfde sleutel gebruiken. Met `--texture-dir assets` verwijst bijvoorbeeld `demo:block/koper` naar `assets/demo/block/koper.tga`. Lever een ondoorzichtige 32 × 32-TGA in sRGB met 24 bits per pixel en zonder compressie. De renderer genereert de mips bij het laden. Externe bestanden hebben voorrang op ingebouwde assets met dezelfde sleutel. [Volledig voorbeeld](Demo/textured-materials.json)
+
 Voor een eigen materiaal kun je bijvoorbeeld `materialen.json` aanmaken met deze inhoud. De drie kleurgroepen gebruiken lineaire RGB-waarden van 0 tot 1.
 
 ```json

@@ -333,7 +333,7 @@ internal sealed class LegacyVolumeBenchmark(int seed, string generator, bool vol
             Route = "legacy-volume-match-v1", Generator = generator, Seed = seed, Mode = mode, Verify = verify,
             HorizontalDistance, Coverage.VerticalDistance, Coverage.FarClip, HorizontalDetailRadius = horizontalRadius,
             VerticalDetailRadius = volumetric ? verticalRadius : (int?)null, terrain.Bounds,
-            graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth, graphics.RenderHeight,
+            graphics.TextureMetrics, graphics.DeviceName, graphics.DriverInfo, graphics.RenderWidth, graphics.RenderHeight,
             Culling = graphics.TerrainMode.ToString(), PresentMode = graphics.PresentMode.ToString(),
             EditCell = editCell, EditToPresentMs = editsMs, FirstCoverageSeconds = firstCoverage,
             FirstDetailSeconds = firstDetail, InitialLoadSeconds = settledAt,
