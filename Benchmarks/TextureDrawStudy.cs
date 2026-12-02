@@ -13,13 +13,14 @@ namespace Voxelith.Benchmarks;
 internal static class TextureDrawStudy
 {
     internal static void WritePreview(string path, VulkanRenderer renderer)
+        => WritePreview(path, renderer.ReadFrameColor(), (int)renderer.RenderWidth, (int)renderer.RenderHeight);
+
+    internal static void WritePreview(string path, byte[] rgba, int width, int height)
     {
-        byte[] rgba = renderer.ReadFrameColor();
         using var output = File.Create(path);
-        output.Write(System.Text.Encoding.ASCII.GetBytes($"P6\n{renderer.RenderWidth} {renderer.RenderHeight}\n255\n"));
-        int width = checked((int)renderer.RenderWidth);
+        output.Write(System.Text.Encoding.ASCII.GetBytes($"P6\n{width} {height}\n255\n"));
         byte[] row = new byte[3 * width];
-        for (int y = 0; y < renderer.RenderHeight; y++)
+        for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
                 rgba.AsSpan((y * width + x) * 4, 3).CopyTo(row.AsSpan(x * 3));

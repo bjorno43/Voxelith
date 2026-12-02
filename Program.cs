@@ -12,6 +12,17 @@ try { ao = VoxelAo.Parse(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--open-light-route", "settlement" or "alpine" or "vertical", var resolution, var countArg, var budgetArg,
+    "reference" or "raw" or "stable" or "verify" or "quality", var lightOutput] &&
+    int.TryParse(countArg, out int sourceCount) && sourceCount is 128 or 512 &&
+    int.TryParse(budgetArg, out int routeBudget) && routeBudget is 8 or 32 or 64 &&
+    resolution is "1080" or "1420" or "probe")
+{
+    bool quality = args[5] == "quality";
+    if (quality != (resolution == "probe") || quality && (args[1] != "settlement" || routeBudget != 32 || ao != null)) return 2;
+    var (w, h) = resolution switch { "1080" => (1920, 1080), "1420" => (3440, 1420), _ => (480, 270) };
+    return OpenLightRoute.Run(args[1], w, h, sourceCount, routeBudget, args[5], lightOutput, ao);
+}
 if (args is ["--point-light-smoke"]) return PointLightChecks.Contracts();
 if (args is ["--point-light-demo"]) return PointLightDemo.Run(ao);
 if (args is ["--point-light-study", "reference" or "gpu" or "cpu" or "legacy" or "verify", _, ..] &&
@@ -134,7 +145,11 @@ if (plannerArgument >= 0)
     };
     args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
 }
-if (ao != null && !args.Contains("--volume-lod6"))
+bool lightStart = args.Contains("--point-lights");
+if (lightStart) args = args.Where(a => a != "--point-lights").ToArray();
+bool explicitLightBudget = args.Contains("--light-budget");
+if (!TakeOption(ref args, "--light-budget", 1, PointLightFrame.MaxSelected, 32, out int lightBudget)) return 2;
+if ((ao != null || (lightStart || explicitLightBudget) && !args.Contains("--volume-lod3")) && !args.Contains("--volume-lod6"))
     args = [.. args, "--volume-lod6"];
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
 bool shortVolumeReference = args.Contains("--volume-lod3");
@@ -177,6 +192,12 @@ if (volumeOptIn >= 0)
         !TakeOption(ref args, "--volume-jobs", 1, VolumeLodStreamer.JobLimit, VolumeLodStreamer.JobLimit, out int jobs))
         return 2;
     volumeSettings = new VolumeLodSettings(horizontal, vertical, jobs, localPublication, asyncPlanning, planner) { Ao = ao };
+}
+if ((lightStart || explicitLightBudget) && args.Any(a => a.StartsWith("--") &&
+    a is not ("--world" or "--generator" or "--materials" or "--place-material" or "--streaming-stage")))
+{
+    Console.Error.WriteLine("Light options require an interactive volumetric world.");
+    return 2;
 }
 if (args is ["--ao-route", "alpine" or "vertical", var widthText, var heightText, var routeDirectory, var drawMode]
     && volumeSettings is { } routeSettings && int.TryParse(widthText, out int routeWidth) &&
@@ -314,6 +335,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
     Console.Error.WriteLine("Voxel AO: --volume-lod6 --ao on|off [--ao-radius 16..96] [--ao-strength 0..1] [--ao-masks 0..4096]. F8 toggles shading.");
     Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
     Console.Error.WriteLine("Alpine vertical flight: --alpine-altitude-flight <output.csv> [--textures on|off].");
+    Console.Error.WriteLine("World lights: --point-lights [--light-budget 1..64]. L toggles the volumetric lighting pipeline.");
     Console.Error.WriteLine("Point light pilot: --point-light-demo | --point-light-smoke | --point-light-study gpu|cpu|verify|legacy|reference <directory>.");
     Console.Error.WriteLine("Texture tests: --texture-smoke cpu|gpu|verify|legacy, --texture-benchmark cpu|gpu, --texture-preview <output.ppm>.");
     Console.Error.WriteLine("Interactive materials: --materials <catalog.json> [--place-material <namespace:key>]. New worlds with a catalog use v3.");
@@ -372,10 +394,9 @@ if (interactive)
             if (placement == 0 || (!openedSession.WideEdits && !MaterialRegistry.IsHistorical(placement)))
                 throw new InvalidDataException("Choose a solid material and use a v3 world for additional materials (--convert-save).");
         }
-        bool volumetricWorld = openedSession.Terrain.RequiresSectionStreaming || volumeSettings.HasValue;
         if (openedSession.Terrain.RequiresSectionStreaming && !shortVolumeReference)
-            volumeSettings ??= new(VolumeLodSettings.DefaultHorizontal, VolumeLodSettings.DefaultVertical,
-                VolumeLodStreamer.JobLimit);
+            volumeSettings ??= new(VolumeLodSettings.DefaultHorizontal, VolumeLodSettings.DefaultVertical, VolumeLodStreamer.JobLimit);
+        bool volumetricWorld = openedSession.Terrain.RequiresSectionStreaming || volumeSettings.HasValue;
         terrainMode = rendererChoice == "gpu" || (volumetricWorld && rendererChoice is null or "")
             ? TerrainRenderMode.Gpu : TerrainRenderMode.Cpu;
         Console.WriteLine($"World save: {openedSession.Path} ({openedSession.Definition.GeneratorId}, seed {openedSession.Definition.Seed})");
@@ -425,7 +446,7 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     benchmark ? new BenchmarkRun(seed, benchmarkOutput) : null, streamBenchmark ? new StreamingBenchmark(seed) : null,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
-    stage, sectionStreaming ? verticalRadius : null, volumeSettings, placement);
+    stage, sectionStreaming ? verticalRadius : null, volumeSettings, placement, lightStart, lightBudget);
 VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;

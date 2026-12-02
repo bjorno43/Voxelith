@@ -13,6 +13,7 @@ namespace Voxelith.Demo;
 internal sealed class TerrainDemo : IDisposable
 {
     private readonly IWindow window;
+    private readonly WorldDemoLights? worldLights;
     private readonly bool smoke;
     private readonly Task<InitialTerrain>? building;
     private readonly BenchmarkRun? benchmark;
@@ -65,7 +66,8 @@ internal sealed class TerrainDemo : IDisposable
     public TerrainDemo(IWindow window, int seed, bool smoke, bool streamSmoke, BenchmarkRun? benchmark,
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
         TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
-        int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null, uint placement = DemoMaterials.Stone)
+        int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null, uint placement = DemoMaterials.Stone,
+        bool lightStart = false, int lightBudget = 32)
     {
         this.placement = placement;
         this.window = window;
@@ -103,6 +105,8 @@ internal sealed class TerrainDemo : IDisposable
             pitch = -.32f;
         }
 
+        if (session != null && (volumeSettings.HasValue || terrain!.RequiresSectionStreaming))
+            worldLights = new(position, Forward, lightStart, lightBudget);
         window.Load += Load;
         window.Update += Update;
         window.Render += Render;
@@ -162,7 +166,7 @@ internal sealed class TerrainDemo : IDisposable
     {
         renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
             terrainMode, interactivePresentation: session != null || profilerBenchmark != null,
-            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao);
+            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao, lighting: worldLights?.Frame);
         renderer.SetVSync(settings.VSync);
         if (session != null)
         {
@@ -343,6 +347,7 @@ internal sealed class TerrainDemo : IDisposable
             renderer.AoRadius = volumeLod.ActiveAoRadius;
         }
         var viewProjection = ViewProjection(position, position + Forward);
+        worldLights?.FollowCamera(position);
         double sceneCpu = profile ? Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds + batch.Workload.Ms : 0;
         settingsMenu?.Update(settings.VSync, settingsSaveError, renderer!.UncappedPresentAvailable);
         if (!renderer!.Draw(viewProjection, out var timing, volumeLod?.DrawList ?? sections?.DrawList ?? lod?.DrawList,
@@ -392,6 +397,7 @@ internal sealed class TerrainDemo : IDisposable
                 controls += $" | Detail {width}x{width} (F6/F7)";
                 if (sections != null)
                     controls += $" | Y {sections.VerticalRadius * 2 + 1} (F9/F10)";
+                if (worldLights != null) controls += worldLights.Frame.Enabled ? $" | L lights {renderer!.SelectedLights}/{worldLights.Frame.Limit}" : " | L lights off";
                 controls += " | F2 settings | F3 profiler";
                 if (volumeSettings?.Ao != null)
                     controls += renderer!.AoStrength > 0 ? " | F8 AO on" : " | F8 AO off";
@@ -412,6 +418,7 @@ internal sealed class TerrainDemo : IDisposable
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(1.05f, renderer!.AspectRatio, .1f,
             volumeSettings?.FarClip ?? (lod == null ? 512f : LodStreamer.FarClip));
         projection.M22 = -projection.M22;
+        if (worldLights?.Frame.Enabled == true) worldLights.Frame.SetCamera(eye, Forward, projection);
         return view * projection;
     }
 
@@ -521,6 +528,7 @@ internal sealed class TerrainDemo : IDisposable
                 ToggleVSync();
             return;
         }
+        if (worldLights?.Handle(key, position, Forward) == true) return;
         if (key == Key.F2 && session != null)
         {
             Capture(false);

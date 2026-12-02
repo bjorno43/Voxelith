@@ -132,9 +132,21 @@ standaard 32. Emissie wordt per materiaalslot gelezen en AO geldt voor ambient.
 Er is nog geen lichtocclusie. Bij 512 kandidaten kostten 8/32/64 geselecteerde
 bronnen op de RTX 2070 SUPER gemiddeld 0,203/0,514/0,948 ms GPU-tijd in de
 hal op 1080p. Elke timingsrun met licht verplaatste een bron 2.640 keer met
-nul nieuwe terreinmeshes. De reguliere wereldmodus en saves blijven op het
-bestaande renderpad. Ontwerp, beperkingen en reproductie staan in
+nul nieuwe terreinmeshes. In dat proefcheckpoint gebruikte de reguliere wereldmodus
+het bestaande renderpad. Ontwerp, beperkingen en reproductie staan in
 docs/puntlichten.md en docs/benchmarks/2026-12-02-puntlichten/README.md.
+
+De volumetrische werelddemo heeft nu dezelfde lichtbuffer. --point-lights
+start met licht, L schakelt tijdens het vliegen. --light-budget kiest 1..64
+met standaard 32 en goedkoop profiel 8. T/G/R/X plaatsen, verplaatsen,
+verkleuren en verwijderen sessielampen; F schakelt de cameralamp. De save
+bevat werelddata en materiaalidentiteiten. AO blijft opt-in.
+Een 12% scorebonus voor geselecteerde lampen dempt wissels. In de dichte
+nederzetting mist budget 32 circa 80% van het lineaire directe licht bij
+512 registraties. De terugkeerroute en alle-bronnenreferentie zijn vastgelegd
+in docs/benchmarks/2026-12-02-wereldlichten/README.md. Volledige
+camera-relatieve terreinprojectie staat apart op de roadmap. Bij ±2^25
+gaf de oude hal geen bruikbare terreindiepte meer.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

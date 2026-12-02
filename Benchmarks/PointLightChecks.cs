@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Silk.NET.Input;
 using Voxelith.Demo;
 using Voxelith.Graphics;
 using Voxelith.World;
@@ -39,8 +40,48 @@ internal static class PointLightChecks
         for (int i = 0; i < PointLights.Capacity; i++) registry.Add(test);
         try { registry.Add(test); throw new InvalidDataException("Exceeded registry capacity."); }
         catch (InvalidOperationException) { }
+        WorldControlsAndRetention();
         Console.WriteLine("Point light contracts passed: fractional signed origins, deterministic cap, frustum, edits and handles.");
         return 0;
+    }
+
+    private static void WorldControlsAndRetention()
+    {
+        static void Check(bool success)
+        {
+            if (!success) throw new InvalidDataException("World lighting controls or selection history changed.");
+        }
+
+        var lights = new PointLights();
+        var frame = new PointLightFrame(lights) { Limit = 1, Stabilize = true };
+        var projection = Matrix4x4.CreatePerspectiveFieldOfView(1, 1, .1f, 100);
+        frame.SetCamera(Vector3.Zero, -Vector3.UnitZ, projection);
+        var lamp = new PointLight(new(0, 0, -6), Vector3.One, 10, 4);
+        int a = lights.Add(lamp), b = lights.Add(lamp);
+        var buffer = new GpuPointLight[8];
+        Check(frame.Select(buffer) == 1 && frame.SelectedId(0) == a);
+        lights.Update(b, lamp with { Intensity = 11 });
+        Check(frame.Select(buffer) == 1 && frame.SelectedId(0) == a);
+        frame.ResetSelection();
+        Check(frame.Select(buffer) == 1 && frame.SelectedId(0) == b);
+        lights.Update(b, lamp with { Position = new(0, 0, 12) });
+        Check(frame.Select(buffer) == 1 && frame.SelectedId(0) == a && frame.Relevant == 1);
+        lights.Remove(a);
+        Check(frame.Select(buffer) == 0);
+
+        var eye = new Vector3(-3.25f, 1, 5);
+        var demo = new WorldDemoLights(eye, -Vector3.UnitZ, false, 8);
+        var scene = demo.Frame;
+        scene.SetCamera(eye, -Vector3.UnitZ, projection);
+        bool Press(Key key) => demo.Handle(key, eye, -Vector3.UnitZ);
+        Check(!scene.Enabled && Press(Key.L) && scene.Enabled && scene.Limit == 8);
+        Check(scene.Select(buffer) == 1 && Press(Key.T) && scene.Select(buffer) == 2);
+        Check(Press(Key.R) && scene.Select(buffer) == 2 && buffer.Take(2).Any(r => r.Radiance.Z == 55));
+        Check(demo.Handle(Key.G, eye - Vector3.UnitZ, -Vector3.UnitZ) && scene.Select(buffer) == 2 &&
+            buffer.Take(2).Any(r => r.PositionAndInverseRangeSquared.Z == -6));
+        Check(Press(Key.F));
+        demo.FollowCamera(eye);
+        Check(scene.Select(buffer) == 3 && Press(Key.X) && Press(Key.F) && scene.Select(buffer) == 1);
     }
 
     internal static object Images(string output, string mode, bool large, VulkanRenderer g, Matrix4x4 view, PointLights lights,

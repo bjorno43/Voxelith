@@ -6,7 +6,7 @@ namespace Voxelith.Demo;
 internal static class DemoMaterials
 {
     public const Material Grass = 1, Soil = 2, Stone = 3, Slate = 4, Snow = 5, Bark = 6, Leaves = 7, Marker = 8;
-    private sealed record CatalogEntry(string Key, string Name, float[] Top, float[] Side, float[] Bottom, bool LandscapeTint = false, FaceTextures? Textures = null);
+    private sealed record CatalogEntry(string Key, string Name, float[] Top, float[] Side, float[] Bottom, bool LandscapeTint = false, FaceTextures? Textures = null, float[]? Emission = null);
     public static MaterialRegistry LoadCatalog(string path)
     {
         CatalogEntry[] entries;
@@ -23,7 +23,13 @@ internal static class DemoMaterials
         {
             if (e == null || string.IsNullOrWhiteSpace(e.Name)) throw new InvalidDataException("Missing material name.");
             MaterialRegistry.ValidateKey(e.Key);
-            definitions.Add(new(e.Key, new(e.Name, Rgb(e.Top), Rgb(e.Side), Rgb(e.Bottom), e.LandscapeTint, e.Textures)));
+            var emission = e.Emission switch
+            {
+                null => Vector3.Zero,
+                [var r, var g, var b] => new Vector3(r, g, b),
+                _ => throw new InvalidDataException("Emission requires three linear RGB components.")
+            };
+            definitions.Add(new(e.Key, new(e.Name, Rgb(e.Top), Rgb(e.Side), Rgb(e.Bottom), e.LandscapeTint, e.Textures) { Emission = emission }));
         }
         return new(definitions);
         static Vector3 Rgb(float[]? value) => value is [var r, var g, var b] && value.All(v => float.IsFinite(v) && v >= 0 && v <= 1)

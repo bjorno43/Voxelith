@@ -22,7 +22,19 @@ dotnet run -c Release -- --world saves/alpine.json --generator alpine
 
 `alpine` heeft bergen, valleien, kliffen met rotsrichels, kruisende grottunnels en voxelbomen. De generator gebruikt 64 voxels hoogte. De referentiewerelden `hills` en `flat` blijven 48 voxels hoog. Beide vormen gebruiken dezelfde opslag, editlogica, mesher en LOD-planner.
 
-### Gekleurde puntlichten uitproberen
+### Puntlichten in je eigen wereld
+
+Open de volumetrische wereld met textures en de puntlichtpipeline. Het standaardbudget is 32 lampen per frame. Gebruik `--light-budget 8` voor het goedkopere profiel of kies een waarde van 1 tot en met 64.
+
+~~~powershell
+dotnet run -c Release -- --world saves/alpine-lichten.json --generator alpine --volume-lod6 --point-lights
+~~~
+
+De wereld begint met één warme lamp vijf voxels voor de startcamera. **L** wisselt tussen de belichte wereld en het oorspronkelijke beeld. Ook zonder de startvlag kun je in een volumetrische wereld met **L** de lichten inschakelen. **T** voegt een lamp toe, **G** verplaatst de laatst geplaatste lamp tot vijf voxels voor je, **R** wisselt haar kleur en **X** verwijdert haar. **F** schakelt een koele cameralamp in of uit. De titel toont hoeveel bronnen binnen het budget zijn geselecteerd. Deze technische lampen horen bij de lopende sessie. Voxelbewerkingen blijven volgens het bestaande saveformaat bewaard.
+
+Omgevingslicht staat in dit profiel op 0,18. Met `--ao on` beïnvloedt AO alleen die component. Een materiaalcatalogus kan optioneel `"emission": [0.8, 0.18, 0.025]` opgeven als lineaire RGB voor de eigen gloed van een oppervlak. Een apart geregistreerd puntlicht kan de omgeving verlichten. Ook een massieve muur werpt hierbij nog geen schaduw. [Open-terreinproef en kosten op Alpine en Vertical](docs/benchmarks/2026-12-02-wereldlichten/README.md)
+
+### Afzonderlijke puntlichtdemo
 
 De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.
 

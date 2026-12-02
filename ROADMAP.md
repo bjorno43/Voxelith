@@ -6,7 +6,7 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 
 | Onderdeel | Huidige stand |
 | --- | --- |
-| Laatste proef | Gekleurde puntlichten in een aparte interactieve hal. Een begrensde lijst en één Vulkan-uniformbuffer laten bronnen bewegen zonder remeshing. [Ontwerp](docs/puntlichten.md) · [GPU-vergelijking en beeldcontroles](docs/benchmarks/2026-12-02-puntlichten/README.md) |
+| Referentieproef | Gekleurde puntlichten in een aparte interactieve hal. Een begrensde lijst en één Vulkan-uniformbuffer laten bronnen bewegen zonder remeshing. [Ontwerp](docs/puntlichten.md) · [GPU-vergelijking en beeldcontroles](docs/benchmarks/2026-12-02-puntlichten/README.md) |
 | Textuurreferentie | Ondoorzichtige textures per zijde, wereldvaste herhaling en sRGB-mipmapping op beide renderpaden. [Beelden en benchmark](docs/benchmarks/2026-12-02-textures/README.md) |
 | Verificatie | `--incremental-volume-smoke` vergelijkt cuts, bladdelta’s, buren en groepen over 216 snapshots. De 160 gepaarde vergelijkingsruns en de stresstest van 63 seconden behielden de planningstabiliteit uit D1. [Meetmatrix](docs/benchmarks/2026-12-01-incremental-volume-planner/matrix.csv) |
 | Alpine-hoogtevlucht | De camera stuurt LOD-verfijning ook boven en onder de wereld. Voxelresidentie eindigt bij de wereldgrens. [Reproductie op `99e2e75`, correctie en GPU-dieptemetingen](docs/benchmarks/2026-12-02-alpine-hoogtevlucht/README.md) |
@@ -16,7 +16,8 @@ Voxelith is een herbruikbare C#-engine voor procedurele en bewerkbare voxelwerel
 | Voxel-AO | De [eerste proef](docs/benchmarks/2026-12-02-voxel-ao/README.md) is de visuele referentie. In 24 streamingruns bleef de p99 tijdens de AO-vlucht 1,95–3,15 ms. De geometriekosten waren het hoogst op Alpine. |
 | AO op 2.048 × 512 | Zestien gepaarde runs op 3440 × 1420. Groot Alpine bereikte met AO 51,58 MiB actieve meshpayload in een arena van 128 MiB. In het binnenste van Vertical begrenst het bronbudget een aanvraag van 49 tot 48. [Acceptatie en beperkingen](docs/benchmarks/2026-12-02-ao-acceptatie/README.md) |
 | Acceptatie AO | De technische AO-mijlpaal is geaccepteerd in `c21f5ee`. AO blijft opt-in. |
-| Vervolg belichting | Beoordeel eerst de lichtproef. Voor toepassing op open terrein vraagt de selectiegrens van 32 een vlucht met kleine, ruimtelijk verspreide bronnen en controle op zichtbare wissels. |
+| Wereldverlichting | De gewone volumetrische demo heeft sessiegebonden puntlichten, 32 geselecteerde bronnen als standaard, acht als goedkoop profiel en een limiet van 64. De open-terreinproef vergelijkt lijstwissels en zichtbare bijdragen met alle 128 of 512 lampen. [Uitkomst en meetmatrix](docs/benchmarks/2026-12-02-wereldlichten/README.md) |
+| Volledige camera-relatieve terreinrendering | Afzonderlijke toekomstige mijlpaal. Breng terreinprojectie, frustumculling, AO en diepteprobes over op één gesplitste cameraoorsprong, met pariteit tussen CPU-culling, GPU-culling en directe draws. Test subvoxelbeweging op beide tekens rond 2²⁰ en 2²⁵, inclusief gemengde LOD-grenzen, textuurcoördinaten en het kruisvizier. De oorspronkelijke float-projectie had bij ±2²⁵ in de hal nul terreindieptemonsters; de camera-relatieve lichtrecords behielden hun fractie. [Precisieproef](docs/benchmarks/2026-12-02-puntlichten/README.md) |
 
 Checkpoint `180192b` houdt het native venster tijdens het opruimen van invoer en Vulkan-resources in leven. De exacte oorzaak van de oorspronkelijke incidentele `0xC0000374` blijft onbewezen. [Diagnoseverslag](docs/vulkan-shutdown-diagnostics.md)
 
