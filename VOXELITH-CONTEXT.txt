@@ -6,6 +6,13 @@ haalbaarheid” (01a22890-0090-77e2-94a6-d4b3489fd6eb), de werkmap en de
 bestaande benchmark- en testverslagen. Dit is een samenvatting voor een
 volgende sessie. De vermelde resultaten zijn afkomstig uit eerdere runs.
 
+GEDEELDE BRONCODE OP GITHUB
+
+Publiceer elk geverifieerd projectcheckpoint op github.com/bjorno43/Voxelith.
+Werk main en de ontwikkelbranch (momenteel codex/vertical-sections) samen bij
+en controleer de remote commit-hash. Deel de commitlink met Bjorn zodat hij
+in ChatGPT naar precies dezelfde broncode kan verwijzen als in Codex.
+
 WAAR WE WAREN
 
 Checkpoint d2f3a0c archiveert beide LOD-kwaliteitsproeven. Afstand,
