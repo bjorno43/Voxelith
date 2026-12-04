@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Voxelith.World;
+using Voxelith.Demo;
 
 namespace Voxelith.Benchmarks;
 

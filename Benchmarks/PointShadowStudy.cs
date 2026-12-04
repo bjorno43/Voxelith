@@ -14,11 +14,13 @@ internal static class PointShadowStudy
     internal static int Run(string[] args, VoxelAo? ao)
     {
         if (args is not ["room" or "alpine", "1080" or "1420" or "probe", var count, var resolution,
-            "timing" or "quality" or "mixed" or "verify" or "quality-cpu", var output] ||
+            "timing" or "quality" or "mixed" or "verify" or "quality-cpu" or "world-quality" or "world-mixed", var output] ||
             !int.TryParse(count, out int n) || n is not (0 or 1 or 2 or 4 or 8) ||
             !int.TryParse(resolution, out int size) || size is not (128 or 256 or 512))
             return 2;
-        bool room = args[0] == "room", quality = args[4] != "timing", mixed = args[4] == "mixed";
+        bool room = args[0] == "room", quality = args[4] != "timing", mixed = args[4] is "mixed" or "world-mixed";
+        bool integrated = args[4] is "world-quality" or "world-mixed";
+        if (integrated && n != 1) return 2;
         if (quality != (args[1] == "probe") || quality && n is not (1 or 2)) return 2;
         var (w, h) = args[1] switch { "1080" => (1920, 1080), "1420" => (3440, 1420), _ => (640, 360) };
         Directory.CreateDirectory(output);
@@ -29,6 +31,7 @@ internal static class PointShadowStudy
         var settings = new VolumeLodSettings(2048, 512, VolumeLodStreamer.JobLimit) { Ao = ao };
         var (eye, target, edit) = ShadowScene.Camera(generator, room);
         var lamps = ShadowScene.Lamps(generator, room);
+        if (integrated) lamps[0] = lamps[0] with { CastsShadow = true };
         var registry = new PointLights();
         int[] ids = lamps.Take(quality ? n : 8).Select(registry.Add).ToArray();
         if (quality && n == 2) registry.Update(ids[1], lamps[1] with { Intensity = 0 });
@@ -40,7 +43,8 @@ internal static class PointShadowStudy
         var sections = new SectionStreamer(terrain, null);
         sections.SetRadii(mixed ? 0 : 3, 3);
         var lod = new VolumeLodStreamer(terrain, (key, v) => renderer!.SetVolumeMesh(key, v), settings, (key, v) => renderer!.SetAoMesh(key, v));
-        var shadow = n == 0 ? null : new PointShadowProbe(lod, generator.Bounds, registry, ids.Take(n).ToArray(), size);
+        var shadow = n == 0 ? null : integrated ? new PointShadowMaps(lod, generator.Bounds, registry, size)
+            : new PointShadowMaps(lod, generator.Bounds, registry, ids.Take(n).ToArray(), size);
         var frame = new PointLightFrame(registry) { Shadows = shadow, Ambient = .055f };
         var mode = args[4] switch { "verify" => TerrainRenderMode.Verify, "quality-cpu" => TerrainRenderMode.Cpu, _ => TerrainRenderMode.Gpu };
         var pump = new StreamingPump();
@@ -149,7 +153,7 @@ internal static class PointShadowStudy
                     if (lod.MeshJobs != baselineJobs || terrain.EditRevision != baselineRevision || terrain.OccupancyRevision != baselineOccupancy)
                         throw new InvalidDataException("Moving light changed terrain.");
                     // Keep the second (blue) source lit while the nominated lamp is outside the experiment's range budget.
-                    var other = registry.Add(source with { Color = Vector3.UnitZ, Intensity = 50 });
+                    var other = registry.Add(source with { Color = Vector3.UnitZ, Intensity = 50, CastsShadow = false });
                     registry.Update(ids[0], source with { Intensity = 0 });
                     var otherOnly = Capture();
                     registry.Update(ids[0], source with { Color = Vector3.UnitX });
@@ -167,7 +171,31 @@ internal static class PointShadowStudy
                     }
                     if (independentLitPixels < 10) throw new InvalidDataException("Independent overlapping light fixture not exercised.");
                     registry.Update(ids[0], source with { Range = 40 });
-                    if (!otherOnly.AsSpan().SequenceEqual(Capture()) || shadow.Missing != 1)
+                    var fallback = Capture();
+                    if (integrated)
+                    {
+                        if (!shadow.UnsupportedRange || shadow.ActiveId != 0 || fallback.AsSpan().SequenceEqual(otherOnly))
+                            throw new InvalidDataException("Unsupported range suppressed the registered light.");
+                        shadow.Enabled = false;
+                        if (!fallback.AsSpan().SequenceEqual(Capture()))
+                            throw new InvalidDataException("Unsupported range differs from unshadowed light.");
+                        shadow.Enabled = true;
+                        // Two eligible sources still use one row. A new light ranking cannot steal
+                        // a valid owner's map, and returning to a supported range must restore occlusion.
+                        registry.Update(ids[0], source with { Range = PointShadowMaps.MaxRange });
+                        Capture();
+                        if (shadow.ActiveId != ids[0] || shadow.Updates != 1)
+                            throw new InvalidDataException("A supported range did not restore the shadow.");
+                        registry.Update(other, source with { Color = Vector3.UnitZ, Intensity = 500, CastsShadow = true });
+                        Capture();
+                        if (shadow.ActiveId != ids[0] || shadow.Hits != 1 || shadow.SectionChecks != 0)
+                            throw new InvalidDataException("A second candidate displaced a valid cached caster.");
+                        registry.Update(ids[0], source with { CastsShadow = false });
+                        Capture();
+                        if (shadow.ActiveId != other || shadow.Updates != 1)
+                            throw new InvalidDataException("A new caster sampled the previous owner's row.");
+                    }
+                    else if (!otherOnly.AsSpan().SequenceEqual(fallback) || shadow.Missing != 1)
                         throw new InvalidDataException("Unavailable shadow changed independent light, ambient or emission.");
                     registry.Remove(other);
                     if (n == 2) CheckAtlasRows(registry, ids, source, shadow, () => Capture());
@@ -278,7 +306,7 @@ internal static class PointShadowStudy
         finally { lod.Dispose(); sections.Dispose(); renderer?.Dispose(); }
     }
     // Isolate colour channels to verify atlas addressing after selection reordering and a partial atlas clear.
-    private static void CheckAtlasRows(PointLights lights, int[] ids, PointLight lamp, PointShadowProbe shadow, Func<byte[]> capture)
+    private static void CheckAtlasRows(PointLights lights, int[] ids, PointLight lamp, PointShadowMaps shadow, Func<byte[]> capture)
     {
         var red = lamp with { Color = Vector3.UnitX };
         var blue = lamp with { Color = Vector3.UnitZ, Intensity = 42 };

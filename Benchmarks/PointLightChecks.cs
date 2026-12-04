@@ -70,7 +70,7 @@ internal static class PointLightChecks
         Check(frame.Select(buffer) == 0);
 
         var eye = new Vector3(-3.25f, 1, 5);
-        var demo = new WorldDemoLights(eye, -Vector3.UnitZ, false, 8);
+        var demo = new WorldDemoLights(eye - 5 * Vector3.UnitZ, false, 8);
         var scene = demo.Frame;
         scene.SetCamera(eye, -Vector3.UnitZ, projection);
         bool Press(Key key) => demo.Handle(key, eye, -Vector3.UnitZ);

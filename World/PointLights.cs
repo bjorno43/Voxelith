@@ -5,6 +5,8 @@ namespace Voxelith.World;
 
 internal readonly record struct PointLight(Vector3D<double> Position, Vector3 Color, float Intensity, float Range)
 {
+    internal bool CastsShadow { get; init; }
+
     internal void Validate()
     {
         static bool Coordinate(double v) => v >= int.MinValue && v <= int.MaxValue;

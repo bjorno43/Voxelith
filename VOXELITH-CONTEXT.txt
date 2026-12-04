@@ -171,17 +171,26 @@ De proef is apart startbaar en verdere optimalisatie van lichtselectie is
 geparkeerd. De meetgegevens en reproductie staan in
 docs/benchmarks/2026-12-04-clustered-forward/README.md.
 
-De puntlichtschaduwproef is apart bereikbaar via --point-shadow-study. De
-globale lichtlijst blijft het interactieve profiel en verdere selectieoptimalisatie
-is geparkeerd. Het voorstel voor bespreking is één gecachte schaduwlamp, zes
-D32-vlakken van 256² en een eigen updatebudget. De renderer gebruikt gepubliceerde
-LOD-meshes rondom de lamp, inclusief casters buiten beeld. De CPU-DDA vergelijkt
-oorspronkelijke bezetting en gepubliceerde vorm op dezelfde zichtbare ontvangers.
-Bij acht voortdurend bewegende schaduwlampen kan het budget van twee rijupdates
-per frame zes directe bijdragen tijdelijk onderdrukken. De proef is technisch
-geverifieerd. Een productiebesluit en handmatige acceptatie staan open.
-Ontwerp en nieuwe benchmarkreferentie staan in docs/puntlichtschaduwen.md en
-docs/benchmarks/2026-12-04-puntlichtschaduwen/README.md.
+De puntlichtschaduwproef in 2bc1063 is geaccepteerd. De afzonderlijke proef
+(--point-shadow-study) en haar DDA-referenties op bronvoxels en gepubliceerde
+geometrie blijven reproduceerbaar. GPU-DDA en verdere lichtselectie zijn geparkeerd.
+
+In de gewone volumetrische wereld zet --point-shadows één harde puntlichtschaduw
+aan. --shadow-size 128|256|512 kiest de resolutie per vlak, standaard 256.
+De globale lichtlijst behoudt haar eigen budget. H schakelt alleen schaduwen om,
+J wijst de laatste geplaatste lamp aan, K kiest de cameralamp. De atlasrij volgt
+een stabiele licht-ID. De bronpositie, het bereik en de relevante gepubliceerde
+mesh-ID's bepalen wanneer de zes vlakken opnieuw getekend worden. Een onvolledig
+volume gebruikt de gepubliceerde occluders. Zonder bekende casters of bij een
+bereik buiten (1/32, 32] geeft de bron gewoon direct licht. Ontbrekende geometrie
+kan dus tijdelijk licht doorlaten. De voxelrevisies en meshjobs blijven bij
+uitsluitend lichtmutaties onveranderd. Lampen zijn sessiegebonden.
+
+De bewerkbare testwereld start met:
+dotnet run -c Release -- --world saves/schaduwbouw.json --generator shadow-room --point-shadows --ao on
+De bouwtest, de vergelijking met het schaduwvrije pad op Alpine en Vertical en
+de beeldmetingen staan in docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md.
+De technische verificatie is uitgevoerd. Handmatige visuele acceptatie is open.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

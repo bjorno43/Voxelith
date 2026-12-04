@@ -59,10 +59,9 @@ internal sealed unsafe partial class VulkanRenderer
             bindings[bindingCount++] = new(3, DescriptorType.UniformBuffer, 1, ShaderStageFlags.FragmentBit);
             bindings[bindingCount++] = new(4, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
             storageCount++;
-            if (lighting.Shadows is { } shadows)
+            if (lighting.Shadows != null)
             {
-                if (lighting.Tiles != null || !SharedTerrain) throw new NotSupportedException("Shadow probe requires global lights and the terrain arena.");
-                CreateShadowAtlas(shadows, properties.Limits);
+                if (lighting.Tiles != null || !SharedTerrain) throw new NotSupportedException("Point shadows require global lights and the terrain arena.");
                 bindings[bindingCount++] = new(5, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
             }
             if (lighting.Tiles is { } grid)
@@ -112,17 +111,6 @@ internal sealed unsafe partial class VulkanRenderer
             write.DescriptorType = DescriptorType.StorageBuffer;
             write.PBufferInfo = &emission;
             vk.UpdateDescriptorSets(device, 1, &write, 0, null);
-        }
-        if (lighting?.Shadows != null)
-        {
-            var atlas = new DescriptorImageInfo(shadowSampler, shadowView, ImageLayout.DepthStencilReadOnlyOptimal);
-            write.DstBinding = 5;
-            write.DescriptorType = DescriptorType.CombinedImageSampler;
-            write.PImageInfo = &atlas;
-            write.PBufferInfo = null;
-            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
-            write.DescriptorType = DescriptorType.StorageBuffer;
-            write.PImageInfo = null;
         }
         if (lighting?.Tiles != null)
         {

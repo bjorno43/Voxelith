@@ -11,13 +11,65 @@ internal sealed unsafe partial class VulkanRenderer
     private ImageView shadowView;
     private DeviceMemory shadowMemory;
     private Sampler shadowSampler;
-    private Pipeline shadowPipeline;
+    private Pipeline shadowPipeline, shadowLightPipeline;
+    private byte[]? shadowVertexCode, shadowFragmentCode;
+
+    // Called after the previous frame fence. The unused descriptor may stay unwritten
+    // while drawing the original global-light pipeline. The atlas survives a resize.
+    private void EnsureShadowResources(PointShadowMaps maps)
+    {
+        try
+        {
+            bool newAtlas = shadowImage.Handle == 0;
+            if (newAtlas)
+            {
+                vk.GetPhysicalDeviceProperties(physicalDevice, out var properties);
+                CreateShadowAtlas(maps, properties.Limits);
+            }
+            CreateShadowPipelines();
+            if (newAtlas)
+            {
+                var image = new DescriptorImageInfo(shadowSampler, shadowView, ImageLayout.DepthStencilReadOnlyOptimal);
+                var write = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = materialSet,
+                    DstBinding = 5, DescriptorCount = 1, DescriptorType = DescriptorType.CombinedImageSampler, PImageInfo = &image };
+                vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+            }
+        }
+        catch (Exception ex) when (ex is NotSupportedException or GpuMemoryUnavailableException)
+        {
+            DestroyShadowPipelines();
+            DestroyShadowAtlas();
+            maps.DeviceError = ex.Message;
+            maps.Enabled = false;
+            Console.Error.WriteLine(ex.Message + " Using unshadowed point lights.");
+        }
+    }
+
+    private void CreateShadowPipelines()
+    {
+        string palette = (textured ? "#define TEXTURED_TERRAIN 1\n" : "") +
+            FormattableString.Invariant($"const float worldHeight = {terrainHeight}.0;\n#define POINT_LIGHTS 1\n#define POINT_SHADOWS 1\n");
+        shadowFragmentCode ??= CompileShader("terrain.frag.glsl", Silk.NET.Shaderc.ShaderKind.FragmentShader, palette);
+        shadowVertexCode ??= CompileShader("shadow-depth.vert.glsl", Silk.NET.Shaderc.ShaderKind.VertexShader,
+            ao == null ? "" : "#define PACKED_AO 1\n");
+        shadowLightPipeline = CreateGraphicsPipeline(swapchainColorFormat, vertexCode!, shadowFragmentCode, false);
+        shadowPipeline = CreateGraphicsPipeline(swapchainColorFormat, shadowVertexCode, null, false);
+    }
+
+    private void DestroyShadowPipelines()
+    {
+        if (shadowPipeline.Handle != 0) vk.DestroyPipeline(device, shadowPipeline, null);
+        shadowPipeline = default;
+        if (shadowLightPipeline.Handle != 0) vk.DestroyPipeline(device, shadowLightPipeline, null);
+        shadowLightPipeline = default;
+    }
+
     private bool shadowReadable, shadowTimestampPending;
     internal double LastShadowGpuMs, ShadowRecordMs;
     internal int ShadowDrawCalls, ShadowVertices;
     internal ulong ShadowBytes;
 
-    private void CreateShadowAtlas(PointShadowProbe probe, PhysicalDeviceLimits limits)
+    private void CreateShadowAtlas(PointShadowMaps probe, PhysicalDeviceLimits limits)
     {
         uint w = (uint)(6 * probe.Resolution), h = (uint)(probe.Rows.Length * probe.Resolution);
         vk.GetPhysicalDeviceFormatProperties(physicalDevice, Format.D32Sfloat, out var properties);
@@ -57,9 +109,9 @@ internal sealed unsafe partial class VulkanRenderer
         Check(vk.CreateSampler(device, &sampler, null, out shadowSampler), "Create shadow sampler");
     }
 
-    private void RecordShadows(PointShadowProbe probe, bool timed)
+    private void RecordShadows(PointShadowMaps probe, bool timed)
     {
-        long start = Stopwatch.GetTimestamp();
+        long start = timed ? Stopwatch.GetTimestamp() : 0;
         ShadowDrawCalls = ShadowVertices = 0;
         var tests = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit;
         if (probe.Updates == 0 || !lighting!.Enabled)
@@ -68,7 +120,7 @@ internal sealed unsafe partial class VulkanRenderer
                 Transition(shadowImage, ImageAspectFlags.DepthBit, ImageLayout.Undefined, ImageLayout.DepthStencilReadOnlyOptimal,
                     PipelineStageFlags.TopOfPipeBit, PipelineStageFlags.FragmentShaderBit, 0, AccessFlags.ShaderReadBit);
             shadowReadable = true;
-            ShadowRecordMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            ShadowRecordMs = timed ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : 0;
             return;
         }
         shadowTimestampPending = timed && timestampQueries.Handle != 0;
@@ -117,7 +169,7 @@ internal sealed unsafe partial class VulkanRenderer
                     float axial = f < 2 ? c.X : f < 4 ? c.Y : c.Z;
                     if ((f & 1) != 0) axial = -axial;
                     float a = f < 2 ? c.Y : c.X, b = f < 4 ? c.Z : c.Y;
-                    if (axial + half < PointShadowProbe.Near || axial - half > row.Light.Range ||
+                    if (axial + half < PointShadowMaps.Near || axial - half > row.Light.Range ||
                         Math.Abs(a) - half > axial + half || Math.Abs(b) - half > axial + half) continue;
                     var mesh = meshes[MeshKey.Volume(volume)];
                     var push = new Vector4(origin, row.Light.Range);
@@ -133,7 +185,7 @@ internal sealed unsafe partial class VulkanRenderer
             tests, PipelineStageFlags.FragmentShaderBit, AccessFlags.DepthStencilAttachmentWriteBit, AccessFlags.ShaderReadBit);
         shadowReadable = true;
         if (shadowTimestampPending) vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.BottomOfPipeBit, timestampQueries, 5);
-        ShadowRecordMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        ShadowRecordMs = timed ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : 0;
     }
 
     private void DestroyShadowAtlas()
@@ -142,5 +194,10 @@ internal sealed unsafe partial class VulkanRenderer
         if (shadowView.Handle != 0) vk.DestroyImageView(device, shadowView, null);
         if (shadowImage.Handle != 0) vk.DestroyImage(device, shadowImage, null);
         if (shadowMemory.Handle != 0) FreeMemory(shadowMemory);
+        shadowMemory = default;
+        shadowSampler = default;
+        shadowView = default;
+        shadowImage = default;
+        ShadowBytes = 0;
     }
 }

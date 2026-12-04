@@ -363,7 +363,7 @@ internal sealed unsafe partial class VulkanRenderer
             if (measure)
                 terrainCpu = Stopwatch.GetElapsedTime(prepareStart).TotalMilliseconds;
         }
-        if (lighting?.Shadows is { } shadows) RecordShadows(shadows, timed);
+        if (shadowImage.Handle != 0 && lighting?.Shadows is { } shadows) RecordShadows(shadows, timed);
         Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
             PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.ColorAttachmentOutputBit, 0, AccessFlags.ColorAttachmentWriteBit);
         Transition(depthImage, ImageAspectFlags.DepthBit, ImageLayout.Undefined, ImageLayout.DepthStencilAttachmentOptimal,
@@ -398,7 +398,10 @@ internal sealed unsafe partial class VulkanRenderer
             PDepthAttachment = &depth
         };
         vk.CmdBeginRendering(commandBuffer, &rendering);
-        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, lighting?.Enabled == true ? (lighting.UseTiles ? tilePipeline : lightPipeline) : pipeline);
+        var terrainPipeline = pipeline;
+        if (lighting?.Enabled == true)
+            terrainPipeline = lighting.UseTiles ? tilePipeline : lighting.Shadows?.Enabled == true ? shadowLightPipeline : lightPipeline;
+        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, terrainPipeline);
         var table = materialSet;
         vk.CmdBindDescriptorSets(commandBuffer, PipelineBindPoint.Graphics, layout, 0, 1, &table, 0, null);
         var viewport = new Viewport(0, 0, extent.Width, extent.Height, 0, 1);
@@ -586,8 +589,7 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void DestroySwapchain()
     {
-        if (shadowPipeline.Handle != 0) vk.DestroyPipeline(device, shadowPipeline, null);
-        shadowPipeline = default;
+        DestroyShadowPipelines();
         if (tilePipeline.Handle != 0) vk.DestroyPipeline(device, tilePipeline, null);
         tilePipeline = default;
         if (lightPipeline.Handle != 0) vk.DestroyPipeline(device, lightPipeline, null);

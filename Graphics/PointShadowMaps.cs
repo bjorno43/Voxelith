@@ -3,12 +3,12 @@ using Voxelith.World;
 
 namespace Voxelith.Graphics;
 
-// Only constructed by the shadow experiment. Each fixed row is owned by a stable light ID.
-internal sealed class PointShadowProbe
+// Interactive worlds share a single row. The fixed-ID constructor retains the multi-light reference study.
+internal sealed class PointShadowMaps
 {
     internal sealed class Row(int id)
     {
-        internal readonly int Id = id;
+        internal int Id = id;
         internal PointLight Light;
         internal (long Commits, long Groups) Publication = (-1, -1);
         internal readonly List<VolumeMesh> Casters = new(125);
@@ -16,6 +16,8 @@ internal sealed class PointShadowProbe
         internal bool Complete, Ready, Draw;
     }
 
+    internal const int DefaultResolution = 256;
+    internal const float MaxRange = 32;
     internal const float Near = .03125f;
     internal readonly Row[] Rows;
     internal readonly int Resolution;
@@ -25,7 +27,15 @@ internal sealed class PointShadowProbe
     private readonly WorldBounds bounds;
     private readonly PointLights lights;
     private int next;
-    internal PointShadowProbe(VolumeLodStreamer lod, WorldBounds bounds, PointLights lights, int[] ids, int resolution)
+    private readonly bool worldSelection;
+    internal bool UnsupportedRange { get; private set; }
+    internal bool Partial { get; private set; }
+    internal int ActiveId { get; private set; }
+    internal string? DeviceError { get; set; }
+    internal PointShadowMaps(VolumeLodStreamer lod, WorldBounds bounds, PointLights lights, int resolution)
+        : this(lod, bounds, lights, [0], resolution) => worldSelection = true;
+
+    internal PointShadowMaps(VolumeLodStreamer lod, WorldBounds bounds, PointLights lights, int[] ids, int resolution)
     {
         if (ids.Length is < 1 or > 8 || ids.Distinct().Count() != ids.Length || resolution is not (128 or 256 or 512))
             throw new ArgumentOutOfRangeException(nameof(ids));
@@ -37,7 +47,34 @@ internal sealed class PointShadowProbe
     {
         Updates = Pending = Missing = Hits = SectionChecks = 0;
         foreach (var row in Rows) row.Draw = false;
+        UnsupportedRange = Partial = false;
+        ActiveId = 0;
         if (!Enabled) return;
+        if (worldSelection)
+        {
+            var row = Rows[0];
+            int owner = 0;
+            for (int i = 0; i < selected.Length; i++)
+            {
+                int id = frame.SelectedId(i);
+                if (!lights.TryGet(id, out var light) || !light.CastsShadow) continue;
+                if (light.Range <= Near || light.Range > MaxRange)
+                {
+                    UnsupportedRange = true;
+                    continue;
+                }
+                if (owner == 0 || id == row.Id) owner = id;
+                if (id == row.Id) break;
+            }
+            if (owner == 0) return;
+            ActiveId = owner;
+            if (row.Id != owner)
+            {
+                row.Id = owner;
+                row.Ready = false;
+                row.Publication = (-1, -1);
+            }
+        }
         Span<int> indices = stackalloc int[Rows.Length];
         indices.Fill(-1);
         var publication = (lod.Commits, lod.GroupPublications);
@@ -52,7 +89,7 @@ internal sealed class PointShadowProbe
             {
                 row.Publication = publication;
                 bool complete = Gather(row.Scratch, light);
-                if (moved || !complete || !row.Complete || !row.Scratch.SequenceEqual(row.Casters))
+                if (moved || !row.Scratch.SequenceEqual(row.Casters) || !worldSelection && (!complete || !row.Complete))
                     row.Ready = false;
                 row.Complete = complete;
                 row.Casters.Clear();
@@ -66,8 +103,21 @@ internal sealed class PointShadowProbe
             int s = (start + j) % Rows.Length, i = indices[s];
             if (i < 0) continue;
             var row = Rows[s];
-            if (!row.Complete) Missing++;
-            else if (row.Ready) Hits++;
+            if (!row.Complete)
+            {
+                Missing++;
+                Partial = worldSelection && row.Casters.Count != 0;
+                // Unpublished space cannot cast. Preserve occlusion from every published caster.
+                // With no casters the zero tag already supplies ordinary direct illumination.
+                if (worldSelection && !Partial) { row.Ready = false; continue; }
+            }
+            if (!row.Complete && !worldSelection)
+            {
+                var unavailable = selected[i];
+                selected[i] = unavailable with { Radiance = new(unavailable.Radiance.X, unavailable.Radiance.Y, unavailable.Radiance.Z, -1) };
+                continue;
+            }
+            if (row.Ready) Hits++;
             else if (Updates < 2)
             {
                 row.Draw = true;
@@ -85,7 +135,7 @@ internal sealed class PointShadowProbe
     private bool Gather(List<VolumeMesh> result, PointLight light)
     {
         result.Clear();
-        if (light.Range > 32 || light.Range <= Near) return false;
+        if (light.Range > MaxRange || light.Range <= Near) return false;
         var p = light.Position;
         // A footprint crossing the engine's signed cell domain cannot be fully certified.
         double min = int.MinValue + (double)light.Range, max = int.MaxValue - (double)light.Range;
@@ -93,6 +143,7 @@ internal sealed class PointShadowProbe
         static int Section(double v) => (int)Math.Floor(v / 16);
         int y0 = Math.Max(bounds.FirstSectionY, Section(p.Y - light.Range));
         int y1 = Math.Min(bounds.LastSectionY, Section(p.Y + light.Range));
+        bool complete = true;
         for (int y = y0; y <= y1; y++)
             for (int z = Section(p.Z - light.Range); z <= Section(p.Z + light.Range); z++)
                 for (int x = Section(p.X - light.Range); x <= Section(p.X + light.Range); x++)
@@ -101,9 +152,14 @@ internal sealed class PointShadowProbe
                     var rel = light.RelativeTo(c.Origin);
                     if (Vector3.DistanceSquared(rel, Vector3.Clamp(rel, Vector3.Zero, new(16))) > light.Range * light.Range) continue;
                     SectionChecks++;
-                    if (!lod.Covers(c)) return false;
+                    if (!lod.Covers(c))
+                    {
+                        if (!worldSelection) return false;
+                        complete = false;
+                        continue;
+                    }
                     if (lod.ActiveMeshAt(c) is { } mesh && !result.Contains(mesh)) result.Add(mesh);
                 }
-        return true;
+        return complete;
     }
 }

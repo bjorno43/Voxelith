@@ -1,4 +1,6 @@
-# Ontwerpvoorstel voor puntlichtschaduwen
+# Puntlichtschaduwen
+
+## Ontwerp en afzonderlijke proef
 
 Het geaccepteerde globale lichtregister selecteert maximaal 32 lampen in het standaardprofiel. De proef wijst via stabiele runtime-ID's één tot acht daarvan als schaduwwerper aan. De zichtbaarheid vermenigvuldigt per lamp uitsluitend haar directe lineaire bijdrage. De materiaalemissie en de bestaande omgevingscomponent met AO blijven zelfstandig.
 
@@ -26,3 +28,11 @@ Maximaal twee complete rijen worden per frame in roulerende volgorde bijgewerkt.
 Voor een toekomstige GPU-DDA zou een begrensde, camera- of lichtrelatieve sectie-index de toestanden onbekend, leeg, vol en gemengd moeten onderscheiden. Volle secties kunnen een straal direct stoppen, lege secties kunnen tot de volgende sectiegrens worden overgeslagen. Gemengde secties kunnen de bestaande 4.096 bezettingsbits gebruiken. Opslagdelen en GPU-indices moeten tegelijk met hun bezettingsrevisie worden gepubliceerd. Een zelfstandig werkbudget moet ontbrekende maskers kunnen uitstellen en een maximale straallengte en staplimiet afdwingen. De proef meet de uitgangssituatie met gewone DDA en geeft aan hoe vaak het bestaande detailvenster de stralen al kan beantwoorden.
 
 Het ontwerp neemt voor de eerste toepassing puntbronnen in vrije ruimte en ondoorzichtig terrein aan. Geometrie in het nabijvlak van de bron, lampen ingebed in massieve voxels en lichtlekkage door subtexeldunne vormen vragen apart beleid vóór bredere integratie. De dieptebeelden geven harde schaduwen. De openingsproef en kosten per schaduwbudget staan in het [meetverslag](benchmarks/2026-12-04-puntlichtschaduwen/README.md).
+
+## Interactieve volumetrische renderer
+
+Een puntlicht krijgt met `PointLight.CastsShadow` toestemming om de ene beschikbare atlasrij te gebruiken. De globale lichtselectie houdt haar bestaande budget en rangorde. Van de geselecteerde, geschikte kandidaten behoudt de huidige eigenaar voorrang. Zodra die wegvalt, wordt de eerstvolgende geschikte bron eigenaar. Een wisseling van stabiele licht-ID maakt de rij onmiddellijk ongeldig. Een bereik groter dan 32 voxels of ten hoogste het nabijvlak van 1/32 voxel levert gewone directe belichting op. De demo kan één lamp tegelijk aanwijzen.
+
+Na de framefence controleert de renderer positie, bereik en de publicatietellers van de volumetrische streamer. Bij een verandering verzamelt hij de gepubliceerde mesh-ID’s binnen de lichtbol, ook buiten de camerafrustum. Eén controle beslaat maximaal 5³ sectieposities. Bij dezelfde positie, hetzelfde bereik en dezelfde casters blijft de kaart geldig. Een edit toont de vorige gepubliceerde geometrie met de bijbehorende schaduw totdat vervangende geometrie klaar is. De dieptepass ververst de kaart vóór de kleurpass in hetzelfde commandobuffer. Elke draw zoekt de huidige mesh op in de vertexarena. De cache bezit geen vertexallocaties.
+
+Bij een gedeeltelijk gepubliceerde lichtbol werpt alle bekende geometrie schaduw. Onbekende ruimte kan licht doorlaten. Als alle casters ontbreken, krijgt de lamp tijdelijk de gewone directe bijdrage. Dit houdt de lamp zichtbaar tijdens streaming en voorkomt het hergebruiken van een kaart voor de verkeerde positie of geometrie. De titel geeft de toestand aan. De atlas en de extra pipelines ontstaan bij het eerste gebruik, met controle van D32-ondersteuning, afmetingen en GPU-geheugen. Herschakelen hergebruikt de atlas. Alleen de directe term van de aangewezen lamp krijgt een schaduwfactor. De [integratiemetingen](benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md) bevatten de omvang van het tijdelijke lichtlek, de kosten en de bouwtest.

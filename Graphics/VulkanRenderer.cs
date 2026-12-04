@@ -487,7 +487,7 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
             }
             return memory;
         }
-        throw new InvalidOperationException($"No Vulkan heap for {flags} has room for {requirements.Size} bytes.");
+        throw new GpuMemoryUnavailableException($"No Vulkan heap for {flags} has room for {requirements.Size} bytes.");
     }
 
     private void FreeMemory(DeviceMemory memory)
@@ -507,8 +507,12 @@ internal sealed unsafe partial class VulkanRenderer : IDisposable
 
     private void OnResize(Vector2D<int> _) => resizePending = true;
 
+    private sealed class GpuMemoryUnavailableException(string message) : InvalidOperationException(message);
+
     private static void Check(Result result, string operation)
     {
+        if (result == Result.ErrorOutOfDeviceMemory)
+            throw new GpuMemoryUnavailableException($"{operation} failed: {result}.");
         if (result != Result.Success)
             throw new InvalidOperationException($"{operation} failed: {result}.");
     }

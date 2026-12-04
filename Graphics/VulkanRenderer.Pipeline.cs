@@ -42,12 +42,8 @@ internal sealed unsafe partial class VulkanRenderer
             fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette), overlay: false);
         if (lighting != null)
             lightPipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
-                lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n" +
-                    (lighting.Shadows == null ? "" : "#define POINT_SHADOWS 1\n")),
+                lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n"),
                 overlay: false);
-        if (lighting?.Shadows != null)
-            shadowPipeline = CreateGraphicsPipeline(colorFormat, CompileShader("shadow-depth.vert.glsl", ShaderKind.VertexShader,
-                ao == null ? "" : "#define PACKED_AO 1\n"), null, overlay: false);
         if (lighting?.Tiles is { } tiles)
             tilePipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
                 tileFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,

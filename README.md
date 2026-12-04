@@ -32,13 +32,23 @@ dotnet run -c Release -- --world saves/alpine-lichten.json --generator alpine --
 
 De wereld begint met één warme lamp vijf voxels voor de startcamera. **L** wisselt tussen de belichte wereld en het oorspronkelijke beeld. Ook zonder de startvlag kun je in een volumetrische wereld met **L** de lichten inschakelen. **T** voegt een lamp toe, **G** verplaatst de laatst geplaatste lamp tot vijf voxels voor je, **R** wisselt haar kleur en **X** verwijdert haar. **F** schakelt een koele cameralamp in of uit. De titel toont hoeveel bronnen binnen het budget zijn geselecteerd. Deze technische lampen horen bij de lopende sessie. Voxelbewerkingen blijven volgens het bestaande saveformaat bewaard.
 
-Omgevingslicht staat in dit profiel op 0,18. Met `--ao on` beïnvloedt AO alleen die component. Een materiaalcatalogus kan optioneel `"emission": [0.8, 0.18, 0.025]` opgeven als lineaire RGB voor de eigen gloed van een oppervlak. Een apart geregistreerd puntlicht kan de omgeving verlichten. Ook een massieve muur werpt hierbij nog geen schaduw. [Open-terreinproef en kosten op Alpine en Vertical](docs/benchmarks/2026-12-02-wereldlichten/README.md)
+Omgevingslicht staat in dit profiel op 0,18. Met `--ao on` beïnvloedt AO alleen die component. Een materiaalcatalogus kan optioneel `"emission": [0.8, 0.18, 0.025]` opgeven als lineaire RGB voor de eigen gloed van een oppervlak. Een apart geregistreerd puntlicht kan de omgeving verlichten. In het schaduwvrije profiel reikt de directe bijdrage ook door muren. [Open-terreinproef en kosten op Alpine en Vertical](docs/benchmarks/2026-12-02-wereldlichten/README.md)
 
 De technische proef met ruimtelijke lichtselectie vergelijkt 16- en 32-pixeltegels met de globale lijst op dezelfde vluchten. De benchmark is afzonderlijk startbaar. [Beeldvergelijking, kosten en reproductie](docs/benchmarks/2026-12-04-tiled-forward/README.md)
 
 De vervolgproef met diepteclusters vergelijkt de camerascore met een lokale schatting van de lichtbijdrage. Vier logaritmische schijven behielden met cap 32 op de volledige dichte nederzettingsvlucht 92,3% van het directe licht. De CPU-opbouwkosten bepaalden de keuze voor het bestaande interactieve profiel. [Beelden, kwaliteitsproef en native metingen](docs/benchmarks/2026-12-04-clustered-forward/README.md)
 
 Een afzonderlijke schaduwproef gebruikt zes dieptebeelden per puntlicht. De deurproef vergelijkt het opgenomen Vulkan-beeld met lichtstralen door zowel de oorspronkelijke voxels als het gepubliceerde terrein. [Ontwerp](docs/puntlichtschaduwen.md) · [Beelden, meetmatrix en startcommando](docs/benchmarks/2026-12-04-puntlichtschaduwen/README.md)
+
+### Schaduwen uitproberen in een bewerkbare kamer
+
+~~~powershell
+dotnet run -c Release -- --world saves/schaduwbouw.json --generator shadow-room --point-shadows --ao on
+~~~
+
+De camera kijkt bij de eerste start naar een rood blok in de scheidingsmuur. Er staat een warme lamp in het vertrek erachter. Klik om de muis te vangen, selecteer het blok met de middelste muisknop en verwijder het met links. Kijk naar de vloer aan je eigen kant. Rechtsklik op een binnenrand van het gat om het blok terug te plaatsen. Je kunt ook zelf muren bouwen. **H** wisselt tussen dezelfde verlichting met en zonder schaduwen. **T** plaatst een lamp vijf voxels voor je, **J** wijst de laatste geplaatste lamp als schaduwwerper aan, **G** verplaatst die lamp en **K** wijst de cameralamp aan. Vlieg met WASD, spatie en linker-Ctrl. Linker-Shift versnelt. **Esc** geeft de muis vrij.
+
+Deze bediening geldt ook op Alpine en Vertical. `--point-shadows` start met één schaduwlamp, zes vlakken van 256 × 256 en verder het gewone lichtbudget. Met `--shadow-size 128` of `512` kies je de resolutie per vlak. De titel meldt onvolledige schaduwdekking tijdens streaming. [Bouwtest, streaminggrens en kosten](docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md)
 
 ### Afzonderlijke puntlichtdemo
 

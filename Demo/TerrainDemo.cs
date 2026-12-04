@@ -10,10 +10,12 @@ using Voxelith.World;
 
 namespace Voxelith.Demo;
 
-internal sealed class TerrainDemo : IDisposable
+internal sealed partial class TerrainDemo : IDisposable
 {
     private readonly IWindow window;
-    private readonly WorldDemoLights? worldLights;
+    private WorldDemoLights? worldLights;
+    private readonly bool lightStart, shadowStart, enableColorProbe;
+    private readonly int lightBudget, shadowSize;
     private readonly bool smoke;
     private readonly Task<InitialTerrain>? building;
     private readonly BenchmarkRun? benchmark;
@@ -67,9 +69,14 @@ internal sealed class TerrainDemo : IDisposable
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
         TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
         int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null, uint placement = DemoMaterials.Stone,
-        bool lightStart = false, int lightBudget = 32)
+        bool lightStart = false, int lightBudget = 32, bool shadowStart = false, int shadowSize = PointShadowMaps.DefaultResolution, bool enableColorProbe = false)
     {
         this.placement = placement;
+        this.lightStart = lightStart;
+        this.lightBudget = lightBudget;
+        this.shadowStart = shadowStart;
+        this.shadowSize = shadowSize;
+        this.enableColorProbe = enableColorProbe;
         this.window = window;
         this.smoke = smoke;
         this.benchmark = benchmark;
@@ -105,8 +112,13 @@ internal sealed class TerrainDemo : IDisposable
             pitch = -.32f;
         }
 
-        if (session != null && (volumeSettings.HasValue || terrain!.RequiresSectionStreaming))
-            worldLights = new(position, Forward, lightStart, lightBudget);
+        if (session?.Definition.GeneratorId == DemoWorlds.ShadowRoom)
+        {
+            position = new(4.5f, 4.5f, 3.5f);
+            var towardDoor = Vector3.Normalize(ShadowRooms.Door.Position + new Vector3(.5f) - position);
+            yaw = MathF.Atan2(towardDoor.X, -towardDoor.Z);
+            pitch = MathF.Asin(towardDoor.Y);
+        }
         window.Load += Load;
         window.Update += Update;
         window.Render += Render;
@@ -164,9 +176,21 @@ internal sealed class TerrainDemo : IDisposable
 
     private void Load()
     {
+        if (initialVerticalRadius.HasValue && (terrain!.RequiresSectionStreaming || volumeSettings.HasValue))
+        {
+            volumeLod = new VolumeLodStreamer(terrain, (mesh, v) => renderer!.SetVolumeMesh(mesh, v), volumeSettings,
+                (mesh, v) => renderer!.SetAoMesh(mesh, v));
+            if (session != null)
+            {
+                bool room = session.Definition.GeneratorId == DemoWorlds.ShadowRoom;
+                worldLights = new(room ? new(-4.5f, 6.5f, 1.5f) : position + 5 * Forward, lightStart, lightBudget,
+                    volumeLod, terrain.Bounds, shadowSize, shadowStart, room ? .055f : .18f);
+            }
+        }
         renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
             terrainMode, interactivePresentation: session != null || profilerBenchmark != null,
-            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao, lighting: worldLights?.Frame);
+            enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao, lighting: worldLights?.Frame,
+            enableColorProbe: enableColorProbe);
         renderer.SetVSync(settings.VSync);
         if (session != null)
         {
@@ -175,12 +199,8 @@ internal sealed class TerrainDemo : IDisposable
         }
         if (initialVerticalRadius is int verticalRadius)
         {
-            if (terrain!.RequiresSectionStreaming || volumeSettings.HasValue)
-            {
-                renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
-                volumeLod = new VolumeLodStreamer(terrain, renderer.SetVolumeMesh, volumeSettings, renderer.SetAoMesh);
-            }
-            sections = new SectionStreamer(terrain, volumeLod == null ? renderer.SetSectionMesh : null);
+            if (volumeLod != null) renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
+            sections = new SectionStreamer(terrain!, volumeLod == null ? renderer.SetSectionMesh : null);
             sections.SetRadii(initialDetailRadius, verticalRadius);
         }
         else if (building == null)
@@ -397,7 +417,7 @@ internal sealed class TerrainDemo : IDisposable
                 controls += $" | Detail {width}x{width} (F6/F7)";
                 if (sections != null)
                     controls += $" | Y {sections.VerticalRadius * 2 + 1} (F9/F10)";
-                if (worldLights != null) controls += worldLights.Frame.Enabled ? $" | L lights {renderer!.SelectedLights}/{worldLights.Frame.Limit}" : " | L lights off";
+                if (worldLights != null) controls += worldLights.Frame.Enabled ? $" | L lights {renderer!.SelectedLights}/{worldLights.Frame.Limit} | H {worldLights.ShadowStatus}" : " | L lights off";
                 controls += " | F2 settings | F3 profiler";
                 if (volumeSettings?.Ao != null)
                     controls += renderer!.AoStrength > 0 ? " | F8 AO on" : " | F8 AO off";
@@ -640,6 +660,11 @@ internal sealed class TerrainDemo : IDisposable
             return;
         }
 
+        EditAtCrosshair(button);
+    }
+
+    private void EditAtCrosshair(MouseButton button)
+    {
         var target = terrain?.Cast(position, Forward, 18, stopAtUnknown: sections != null);
         if (target is not { } hit)
             return;
