@@ -11,6 +11,7 @@ internal sealed class TileLightQuality(TileLightGrid grid, int sources)
     {
         internal readonly uint[] Masks = grid.Masks[..grid.MaskWords];
         internal readonly int Words = grid.Words;
+        private readonly ClusterConfig? config = grid.Clusters?.Config;
         internal readonly float[] Depth = depths;
         internal readonly Matrix4x4 View = view;
         internal readonly int[] Ranks = BuildRanks(grid, sources);
@@ -23,10 +24,12 @@ internal sealed class TileLightQuality(TileLightGrid grid, int sources)
         internal bool Has(int tile, int s)
         {
             int rank = Ranks[s];
+            if (config is { } c) return ClusterLightLists.Contains(Masks, Masks[tile], rank, c.Packed);
             return rank >= 0 && (Masks[tile * Words + (rank >> 5)] & (1u << (rank & 31))) != 0;
         }
         internal int Length(int tile)
         {
+            if (config != null) return (int)(Masks[tile] & 127);
             int n = 0;
             foreach (uint word in Masks.AsSpan(tile * Words, Words)) n += BitOperations.PopCount(word);
             return n;
@@ -50,6 +53,7 @@ internal sealed class TileLightQuality(TileLightGrid grid, int sources)
         image = g.ReadFrameColor();
         width = (int)g.RenderWidth; height = (int)g.RenderHeight;
         if (step == 70) TextureDrawStudy.WritePreview(Path.Combine(output, "tiled.ppm"), image, width, height);
+        if (grid.Clusters == null)
         using (var replay = new BinaryWriter(File.Open(Path.Combine(output, "overflow.bin"), step == 0 ? FileMode.Create : FileMode.Append)))
         {
             replay.Write(step); replay.Write(grid.Overflow); replay.Write(grid.Dropped);
@@ -62,13 +66,17 @@ internal sealed class TileLightQuality(TileLightGrid grid, int sources)
         frame.UseTiles = false;
     }
 
-    private int Tile(float x, float y) => (int)(y * grid.Height / height) / grid.Size * grid.Columns +
-        (int)(x * grid.Width / width) / grid.Size;
+    private int Tile(float x, float y, float z)
+    {
+        int tx = Math.Min((int)(x * grid.Width / width) / grid.Size, grid.Columns - 1);
+        int ty = Math.Min((int)(y * grid.Height / height) / grid.Size, grid.Rows - 1);
+        return ((grid.Clusters?.Slice(z) ?? 0) * grid.Rows + ty) * grid.Columns + tx;
+    }
 
     internal void Begin(int x, int y, Vector3 surface)
     {
         direct = old = Vector3.Zero;
-        tile = Tile(x + .5f, y + .5f);
+        tile = Tile(x + .5f, y + .5f, grid.Clusters == null ? 0 : Vector4.Transform(new Vector4(surface, 1), current!.View).W);
         evaluations += current!.Length(tile);
         oldTile = -1;
         if (previous == null) return;
@@ -78,13 +86,13 @@ internal sealed class TileLightQuality(TileLightGrid grid, int sources)
         if (px < 0 || px >= width || py < 0 || py >= height) return;
         float z = previous.Depth[(int)py * width + (int)px];
         if (Math.Abs(z - h.Z / h.W) < .04f / (h.W * h.W) + .00001f)
-            oldTile = Tile(px, py);
+            oldTile = Tile(px, py, h.W);
     }
 
     internal void Add(int source, Vector3 value)
     {
         if (current!.Has(tile, source)) direct += value;
-        else if (!grid.Covers(current.Ranks[source], tile % grid.Columns, tile / grid.Columns) || current.Length(tile) < grid.Limit)
+        else if (!grid.Covers(current.Ranks[source], tile % grid.Columns, tile / grid.Columns % grid.Rows) || current.Length(tile) < grid.Limit && (grid.Clusters?.PoolDrops ?? 0) == 0)
             throw new InvalidDataException($"A contributing source escaped tile projection: {source}, tile {tile}.");
         if (oldTile >= 0 && previous!.Has(oldTile, source)) old += value;
     }

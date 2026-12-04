@@ -47,7 +47,9 @@ internal sealed unsafe partial class VulkanRenderer
         if (lighting?.Tiles is { } tiles)
             tilePipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
                 tileFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
-                    palette + $"#define POINT_LIGHTS 1\n#define TILE_SIZE {tiles.Size}\n"), overlay: false);
+                    palette + $"#define POINT_LIGHTS 1\n#define TILE_SIZE {tiles.Size}\n" +
+                    (tiles.Clusters is { } clusters ? $"#define CLUSTER_SLICES {clusters.Config.Slices}\n" +
+                        (clusters.Config.Packed ? "#define PACKED_INDICES 1\n" : "") : "")), overlay: false);
     }
 
     private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[] fragmentSpirv, bool overlay)

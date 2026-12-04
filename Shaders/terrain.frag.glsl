@@ -33,7 +33,11 @@ struct PointLight { vec4 positionInvRange2; vec4 radiance; };
 layout(std140, set=0, binding=3) uniform LightFrame {
     ivec4 originCount;
     vec4 environment;
+#ifdef CLUSTER_SLICES
+    vec4 depthEdges[8];
+#else
     PointLight sources[64];
+#endif
 } lightFrame;
 layout(std430, set=0, binding=4) readonly buffer Emission { vec4 value[]; } emissionTable;
 
@@ -47,13 +51,38 @@ vec3 directLight(vec3 normal) {
     vec3 sum = vec3(0);
 #ifdef TILE_SIZE
     ivec2 tile = ivec2(gl_FragCoord.xy * lightFrame.environment.zw) / TILE_SIZE;
+#ifdef CLUSTER_SLICES
+    // For this perspective projection clip.w equals positive linear view-space depth.
+    float depth = 1.0 / gl_FragCoord.w;
+    int lo = 0, hi = CLUSTER_SLICES;
+    while (lo + 1 < hi) {
+        int mid = (lo + hi) / 2;
+        if (depth >= lightFrame.depthEdges[mid / 4][mid % 4]) lo = mid;
+        else hi = mid;
+    }
+    int rows = lightFrame.originCount.w >> 8;
+    uint header = masks[(lo * rows + tile.y) * int(lightFrame.environment.y) + tile.x];
+    if (header == 0u) return sum;
+    int base = int(header >> 7);
+#ifdef PACKED_INDICES
+    int count = min(int(header & 127u), 64);
+    for (int i = 0; i < count; ++i) {
+        uint pair = masks[base + i / 2];
+        PointLight light = records[(pair >> ((i % 2) * 16)) & 65535u];
+#else
+    int words = min(lightFrame.originCount.w & 255, 128);
+#endif
+#else
     int words = min(lightFrame.originCount.w, 128);
     int base = (tile.y * int(lightFrame.environment.y) + tile.x) * words;
+#endif
+#ifndef PACKED_INDICES
     for (int w = 0; w < words; ++w) {
         uint bits = masks[base + w];
         while (bits != 0u) {
             PointLight light = records[w * 32 + findLSB(bits)];
             bits &= bits - 1u;
+#endif
 #else
     int count = min(lightFrame.originCount.w, 64);
     for (int i = 0; i < count; ++i) {
@@ -65,7 +94,7 @@ vec3 directLight(vec3 normal) {
         float cosine = max(0.0, dot(delta, normal)) * inversesqrt(max(d2, 1e-8));
         sum += light.radiance.rgb * (cosine * window * window / (1.0 + d2));
     }
-#ifdef TILE_SIZE
+#if defined(TILE_SIZE) && !defined(PACKED_INDICES)
     }
 #endif
     return sum;

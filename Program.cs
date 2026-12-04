@@ -12,9 +12,12 @@ try { ao = VoxelAo.Parse(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--cluster-capture" or "--cluster-replay" or "--cluster-route", ..])
+    return ClusterExperiment.Run(args, ao);
+if (args is ["--cluster-light-smoke"]) return ClusterLightChecks.Run();
 if (args is ["--tile-light-smoke"]) return TileLightChecks.Run();
 if (args is ["--tile-light-route", "settlement" or "alpine" or "vertical", "1080" or "1420", var lamps,
-    "global" or "tile16" or "tile32", var cap, "timing" or "quality" or "quality-cpu" or "verify" or "cpu", var directory, .. var tileExtra] &&
+    "global" or "tile16" or "tile32", var cap, "timing" or "quality" or "quality-cpu" or "verify" or "cpu" or "fragment", var directory, .. var tileExtra] &&
     int.TryParse(lamps, out int registered) && registered is 1 or 128 or 512 && int.TryParse(cap, out int limit) && limit is 8 or 32 or 64 &&
     tileExtra is [] or ["large" or "overlap" or "sparse"])
 {

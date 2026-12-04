@@ -26,14 +26,15 @@ internal sealed class TileLightGrid
     internal readonly int Width, Height, Size, Limit, Columns, Rows;
     internal int Count { get; private set; }
     internal int Words => (Count + 31) / 32;
-    internal int MaskWords => Columns * Rows * Words;
+    internal int MaskWords => Clusters?.UsedWords ?? Columns * Rows * Words;
+    internal readonly ClusterLightLists? Clusters;
     internal int Overflow { get; private set; }
     internal int Dropped { get; private set; }
     internal int Pairs { get; private set; }
     internal double ProjectMs { get; private set; }
     internal double BuildMs { get; private set; }
     internal long CpuArrayBytes => (long)candidates.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Candidate>() +
-        Records.Length * 32L + 4L * (Masks.Length + horizontal.Length + vertical.Length + Counts.Length);
+        Records.Length * 32L + 4L * (Masks.Length + horizontal.Length + vertical.Length + Counts.Length) + (Clusters?.ArrayBytes ?? 0);
     internal void WriteCandidates(BinaryWriter writer)
     {
         writer.Write(Count);
@@ -59,7 +60,7 @@ internal sealed class TileLightGrid
     private Vector3 fraction;
     private Cell origin;
 
-    internal TileLightGrid(int width, int height, int size, int limit)
+    internal TileLightGrid(int width, int height, int size, int limit, ClusterConfig? cluster = null)
     {
         if (width <= 0 || height <= 0 || size is not (16 or 32) || limit is < 1 or > 64)
             throw new ArgumentOutOfRangeException(nameof(size));
@@ -70,12 +71,14 @@ internal sealed class TileLightGrid
         Masks = new uint[Columns * Rows * WordLimit];
         horizontal = new uint[Columns * WordLimit];
         vertical = new uint[Rows * WordLimit];
+        if (cluster is { } config) Clusters = new(this, config);
     }
 
     internal void SetView(Cell cell, Vector3 offset, Matrix4x4 relativeView, Matrix4x4 projection)
     {
         origin = cell; fraction = offset; view = relativeView;
         scaleX = projection.M11; scaleY = projection.M22;
+        Clusters?.SetProjection(scaleX, scaleY);
         near = projection.M43 / projection.M33;
         float upper = MathF.BitIncrement(projection.M33) + 1;
         far = upper >= 0 ? float.PositiveInfinity : projection.M43 / upper;
@@ -128,6 +131,7 @@ internal sealed class TileLightGrid
         {
             var c = candidates[i];
             Records[i] = c.Light;
+            Clusters?.SetLight(i, c.Id, c.Light, view);
             int word = i >> 5;
             uint bit = 1u << (i & 31);
             for (int x = c.Left; x <= c.Right; x++) horizontal[x * words + word] |= bit;
@@ -135,6 +139,16 @@ internal sealed class TileLightGrid
         }
         Array.Clear(Counts);
         Overflow = Dropped = Pairs = 0;
+        if (Clusters != null)
+        {
+            Clusters.Build(horizontal, vertical);
+            Overflow = Clusters.Overflow;
+            Dropped = Clusters.Dropped;
+            Pairs = Clusters.Pairs;
+            ProjectMs = Stopwatch.GetElapsedTime(start, projected).TotalMilliseconds;
+            BuildMs = Stopwatch.GetElapsedTime(projected).TotalMilliseconds;
+            return;
+        }
         int offset = 0;
         for (int y = 0; y < Rows; y++)
         for (int x = 0; x < Columns; x++)

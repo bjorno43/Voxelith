@@ -13,7 +13,7 @@ internal static class OpenLightRoute
 {
     internal static int Run(string world, int width, int height, int count, int budget, string mode, string output, VoxelAo? ao, TileLightGrid? tiles = null, bool extended = false, string fixture = "mixed")
     {
-        bool quality = mode is "quality" or "quality-cpu", reference = mode == "reference";
+        bool quality = mode is "quality" or "quality-cpu" or "receivers", reference = mode == "reference";
         Directory.CreateDirectory(output);
         ISectionGenerator generator = world == "settlement" ? new TorchVillage() : DemoWorlds.Generators.CreateSections(new(1337, world, 1));
         var terrain = new Terrain(generator, sessionMaterials: DemoMaterials.Registry);
@@ -23,8 +23,8 @@ internal static class OpenLightRoute
         if (fixture != "mixed")
             sources = TileLightChecks.Fixture(sources, fixture);
         foreach (var source in sources) registry.Add(source);
-        var frame = new PointLightFrame(registry) { Tiles = tiles, UseTiles = tiles != null, Limit = quality ? 32 : budget, Ambient = .18f, Stabilize = mode is "stable" or "verify" };
-        var audit = quality ? new OpenLightQuality(registry, sources, output) { TileAudit = tiles == null ? null : new(tiles, sources.Length) } : null;
+        var frame = new PointLightFrame(registry) { Tiles = tiles, UseTiles = tiles != null, Limit = quality ? 32 : budget, Ambient = .18f, Stabilize = mode is "stable" or "verify" or "fragment" };
+        var audit = quality ? new OpenLightQuality(registry, sources, output) { ReceiverCapture = mode == "receivers" ? new(output) : null, TileAudit = tiles == null ? null : new(tiles, sources.Length) } : null;
         var options = WindowOptions.DefaultVulkan;
         options.IsVisible = options.VSync = false;
         options.WindowBorder = WindowBorder.Hidden;
@@ -47,6 +47,7 @@ internal static class OpenLightRoute
         var rejected = new List<(int Tiles, int Pairs)>();
         long drops = 0, overflow = 0, uploadBytes = 0;
         int overflowFrames = 0, maxUpload = 0;
+        long poolDrops = 0;
         double buildMs = 0, uploadMs = 0;
         int step = 0, warm = 0, isolate = 0, changingId = 0, isolatedUploads = 0, flightUploads = 0;
         long initialBytes = 0, isolatedJobs = 0, last = 0, initialJobs = 0, initialRevision = 0, initialOccupancy = 0;
@@ -54,6 +55,9 @@ internal static class OpenLightRoute
         var clock = Stopwatch.StartNew();
         int steps = quality ? 141 : 192;
         bool complete = false;
+        int pairFrame = 0;
+        var litTimes = new List<double>();
+        var unlitTimes = new List<double>();
         window.Load += () =>
         {
             renderer = new(window, DemoMaterials.Registry, terrain.WorldHeight, TerrainDemo.CreateCrosshair(), measure: true,
@@ -108,6 +112,30 @@ internal static class OpenLightRoute
                 isolate++;
                 return;
             }
+            if (mode == "fragment")
+            {
+                static bool Lit(int index) => index % 4 is 0 or 3;
+                frame.Enabled = Lit(pairFrame);
+                if (!g.Draw(view, out var pairTiming, lod.DrawList)) return;
+                if (!settled || pairTiming.UploadedMeshes != 0 || lod.MeshJobs != initialJobs)
+                    throw new InvalidDataException("Paired fragment measurement requires identical settled geometry.");
+                // The fence and timestamp belong to the previous submitted frame.
+                if (pairFrame > 16)
+                    (Lit(pairFrame - 1) ? litTimes : unlitTimes).Add(pairTiming.PreviousGpuMs!.Value);
+                if (pairFrame++ == 112)
+                {
+                    if (litTimes.Count != 48 || unlitTimes.Count != 48) throw new InvalidDataException("Incomplete GPU pairs.");
+                    File.WriteAllText(Path.Combine(output, "fragment.json"), JsonSerializer.Serialize(new
+                    {
+                        world,width,height,count,budget,fixture,g.DeviceName,g.DriverInfo, settings.HorizontalDistance,
+                        settings.VerticalDistance, InitialMeshBytes = initialBytes, LitMs = litTimes, UnlitMs = unlitTimes,
+                        DeltaMs = litTimes.Average() - unlitTimes.Average()
+                    }));
+                    complete = true;
+                    window.Close();
+                }
+                return;
+            }
             if (quality && !settled)
             {
                 g.Draw(view, out _, lod.DrawList);
@@ -134,6 +162,7 @@ internal static class OpenLightRoute
                         for (int n = 0; n <= tiles.Count; n++) histogram[n] += tiles.Counts[n];
                         rejected.Add((tiles.Overflow, tiles.Dropped));
                         drops += tiles.Dropped;
+                        poolDrops += tiles.Clusters?.PoolDrops ?? 0;
                         overflow += tiles.Overflow;
                         if (tiles.Overflow > 0) overflowFrames++;
                         buildMs += tiles.BuildMs;
@@ -172,7 +201,7 @@ internal static class OpenLightRoute
             string drawHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(keys.ToArray()));
             object? tileResult = extended ? new { Size = tiles?.Size, Budget = budget, fixture, TileFrames = step,
                 CpuArrayBytes = tiles?.CpuArrayBytes, Rejected = rejected.Select(r => new { r.Tiles, r.Pairs }),
-                Columns = tiles?.Columns, Rows = tiles?.Rows, g.TileGpuBytes, MeanBuildMs = buildMs / steps, MeanUploadMs = uploadMs / steps,
+                Columns = tiles?.Columns, Rows = tiles?.Rows, ClusterConfig = tiles?.Clusters?.Config, poolDrops, g.TileGpuBytes, MeanBuildMs = buildMs / steps, MeanUploadMs = uploadMs / steps,
                 MeanUploadBytes = uploadBytes / (double)steps, maxUpload, drops, overflow, overflowFrames,
                 Histogram = histogram[..(Array.FindLastIndex(histogram, n => n != 0) + 1)], Quality = audit?.TileAudit?.Poses } : null;
             var result = new { world, width, height, count, budget, mode, Ao = ao != null, g.DeviceName, g.DriverInfo,

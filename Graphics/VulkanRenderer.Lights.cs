@@ -38,9 +38,17 @@ internal sealed unsafe partial class VulkanRenderer
             grid.Masks.AsSpan(0, grid.MaskWords).CopyTo(new Span<uint>((void*)tileMasks.Address, grid.MaskWords));
             *(Cell*)ptr = lighting.Origin;
             *(int*)(ptr + 12) = grid.Words;
+            int edgeBytes = 0;
+            if (grid.Clusters is { } clusters)
+            {
+                *(int*)(ptr + 12) |= grid.Rows << 8;
+                int slices = clusters.Config.Slices;
+                clusters.Edges.AsSpan(0, slices).CopyTo(new Span<float>(ptr + 32, slices));
+                edgeBytes = slices * sizeof(float);
+            }
             *(Vector4*)(ptr + 16) = new(lighting.Ambient, grid.Columns, grid.Width / (float)extent.Width, grid.Height / (float)extent.Height);
             SelectedLights = grid.Count;
-            LightUploadBytes = 32 + grid.Count * sizeof(GpuPointLight) + grid.MaskWords * sizeof(uint);
+            LightUploadBytes = 32 + edgeBytes + grid.Count * sizeof(GpuPointLight) + grid.MaskWords * sizeof(uint);
             LightUploadMs = Stopwatch.GetElapsedTime(copy).TotalMilliseconds;
             return;
         }

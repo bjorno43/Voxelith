@@ -36,6 +36,8 @@ Omgevingslicht staat in dit profiel op 0,18. Met `--ao on` beïnvloedt AO alleen
 
 De technische proef met ruimtelijke lichtselectie vergelijkt 16- en 32-pixeltegels met de globale lijst op dezelfde vluchten. De benchmark is afzonderlijk startbaar. [Beeldvergelijking, kosten en reproductie](docs/benchmarks/2026-12-04-tiled-forward/README.md)
 
+De vervolgproef met diepteclusters vergelijkt de camerascore met een lokale schatting van de lichtbijdrage. Vier logaritmische schijven behielden met cap 32 op de volledige dichte nederzettingsvlucht 92,3% van het directe licht. De CPU-opbouwkosten bepaalden de keuze voor het bestaande interactieve profiel. [Beelden, kwaliteitsproef en native metingen](docs/benchmarks/2026-12-04-clustered-forward/README.md)
+
 ### Afzonderlijke puntlichtdemo
 
 De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.

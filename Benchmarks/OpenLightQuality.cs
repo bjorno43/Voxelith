@@ -17,6 +17,7 @@ internal sealed class OpenLightQuality
     private readonly string directory;
     private readonly PointLight[] sources;
     private readonly Choice[] choices;
+    internal ClusterReceivers? ReceiverCapture { get; init; }
     internal TileLightQuality? TileAudit { get; init; }
     internal OpenLightQuality(PointLights lights, PointLight[] sources, string directory)
     {
@@ -95,7 +96,7 @@ internal sealed class OpenLightQuality
         g.ProbeColor = true;
         if (!g.Draw(view, out _, draw)) throw new InvalidDataException("Lighting capture failed.");
         var lit = g.ReadFrameColor();
-        var allImage = step == 70 ? CaptureAll(g, actual, view, draw) : null;
+        var allImage = step == 70 && ReceiverCapture == null ? CaptureAll(g, actual, view, draw) : null;
         TileAudit?.Capture(step, g, actual, view, draw, depths, directory);
         var allError = new List<float>();
         int width = (int)g.RenderWidth, height = (int)g.RenderHeight;
@@ -107,6 +108,7 @@ internal sealed class OpenLightQuality
             return new Vector3(h.X, h.Y, h.Z) / h.W;
         }
 
+        using var receiverFile = ReceiverCapture?.Open(step);
         Span<GpuPointLight> records = stackalloc GpuPointLight[64];
         foreach (var choice in choices)
         {
@@ -142,6 +144,11 @@ internal sealed class OpenLightQuality
             int k = i * 4;
             var ambient = new Vector3(Linear(pixels[k]), Linear(pixels[k + 1]), Linear(pixels[k + 2]));
             var albedo = ambient / face;
+            if (receiverFile != null)
+            {
+                ReceiverCapture!.Write(receiverFile, i, p, n, albedo, width, height, view);
+                continue;
+            }
             TileAudit?.Begin(x, y, p);
             var all = Vector3.Zero;
             sums.Clear(); old.Clear();
@@ -188,6 +195,11 @@ internal sealed class OpenLightQuality
                     gpuError.Add(Math.Max(error.X, Math.Max(error.Y, error.Z)));
                 }
             }
+        }
+        if (ReceiverCapture != null)
+        {
+            ReceiverCapture.Advance(view, depths);
+            return;
         }
         TileAudit?.Finish(step, reference);
         allError.Sort();
