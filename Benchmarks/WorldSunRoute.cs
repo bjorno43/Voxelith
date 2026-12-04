@@ -14,11 +14,17 @@ internal sealed partial class TerrainDemo
     // Drive the normal session update, controls, renderer and autosave with a fixed input timeline.
     internal static int WorldSunRoute(string[] args, VoxelAo? ao)
     {
+        string filter = "nearest", size = "512"; // Historical route uses the original sampler.
+        if (args is [.., "--sun-filter", var f, "--sun-size", var s])
+        {
+            filter = f; size = s;
+            args = args[..^4];
+        }
         if (args is not ["alpine" or "vertical", "1080" or "1420" or "probe", "original" or "direct" or "sun" or "points" or "combined",
             "gpu" or "cpu" or "verify", var output]) return 2;
         var (width, height) = args[1] switch { "1080" => (1920, 1080), "1420" => (3440, 1420), _ => (640, 360) };
         bool capture = args[1] == "probe", points = args[2] is "points" or "combined";
-        string[] options = args[2] is "original" or "points" ? [] : ["--sun", "--time-paused", "--cascades", args[2] == "direct" ? "0" : "2"];
+        string[] options = args[2] is "original" or "points" ? [] : ["--sun", "--time-paused", "--cascades", args[2] == "direct" ? "0" : "2", "--sun-filter", filter, "--sun-size", size];
         var day = WorldDaylight.Parse(ref options);
         var mode = Enum.Parse<TerrainRenderMode>(args[3], true);
         Directory.CreateDirectory(output);
@@ -147,7 +153,7 @@ internal sealed partial class TerrainDemo
                 if (capture && !saved.AsSpan().SequenceEqual(File.ReadAllBytes(path))) throw new InvalidDataException("Save failed exact round trip.");
                 if (capture && day is { Cascades: > 0 }) game.CheckSunControls(output);
                 File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { scene = args[0], width, height,
-                    profile = args[2], culling = args[3], ao = ao != null, v3, g.DeviceName, g.DriverInfo, g.PresentMode,
+                    filter, size, profile = args[2], culling = args[3], ao = ao != null, v3, g.DeviceName, g.DriverInfo, g.PresentMode,
                     g.SunAtlasBytes, g.ShadowBytes, g.TerrainArenaBytes, g.DeviceLocalBytes, lod.ActiveMeshBytes,
                     g.VerifiedCandidates, g.VerifiedArenaCopies, samples }));
                 done = true; window.Close(); return;

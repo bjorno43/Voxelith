@@ -118,7 +118,10 @@ def checkpoint(root, dll):
         folder = root / "checkpoint" / world
         invoke(folder, "run", ["--sun-study", world, "probe", 2, 512, 128, folder, "quality", "--textures", "on", "--ao", "on"])
         current = root / "pilot" / f"{world}-probe-2-512-128-quality"
-        assert json.loads((folder/"result.json").read_bytes())["checks"] == json.loads((current/"result.json").read_bytes())["checks"]
+        historical = json.loads((folder/"result.json").read_bytes())["checks"]
+        measured = json.loads((current/"result.json").read_bytes())["checks"]
+        for old, new in zip(historical, measured, strict=True):
+            assert all(new[key] == value for key, value in old.items()), world
         for image in folder.glob("*.ppm"):
             assert image.read_bytes() == (current/image.name).read_bytes(), (world, image.name)
     old = (root/"checkpoint/alpine/open.ppm").read_bytes().split(b"\n", 3)[3]

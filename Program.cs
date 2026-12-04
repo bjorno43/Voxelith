@@ -372,7 +372,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
     Console.Error.WriteLine("Voxel AO: --volume-lod6 --ao on|off [--ao-radius 16..96] [--ao-strength 0..1] [--ao-masks 0..4096]. F8 toggles shading.");
     Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
     Console.Error.WriteLine("Alpine vertical flight: --alpine-altitude-flight <output.csv> [--textures on|off].");
-    Console.Error.WriteLine("Volumetric daylight: --sun [--hour H] [--day-seconds 1..86400] [--time-rate 0..64] [--time-paused] [--cascades 0..4] [--sun-size 256|512|1024] [--sun-distance 32..256].");
+    Console.Error.WriteLine("Volumetric daylight: --sun [--hour H] [--day-seconds 1..86400] [--time-rate 0..64] [--time-paused] [--cascades 0..4] [--sun-size 256|512|1024] [--sun-distance 32..256] [--sun-filter nearest|pcf2|pcf3].");
     Console.Error.WriteLine("World lights: --point-lights [--light-budget 1..64]. L toggles the volumetric lighting pipeline.");
     Console.Error.WriteLine("Volumetric point shadows: --point-shadows [--shadow-size 128|256|512]. H toggles, J picks last torch, K picks camera lamp.");
     Console.Error.WriteLine("Construction fixture: --world saves/shadow-room.json --generator shadow-room --point-shadows.");

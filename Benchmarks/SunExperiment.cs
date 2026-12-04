@@ -14,23 +14,34 @@ internal static class SunExperiment
 {
     internal static int Run(string[] args, VoxelAo? ao)
     {
+        var filter = SunShadowFilter.Nearest;
+        int filterAt = Array.IndexOf(args, "--sun-filter");
+        if (filterAt >= 0)
+        {
+            if (filterAt + 1 >= args.Length) return Usage();
+            try { filter = SunShadowMaps.ParseFilter(args[filterAt + 1]); }
+            catch (ArgumentException) { return Usage(); }
+            args = [.. args[..filterAt], .. args[(filterAt + 2)..]];
+        }
         if (SunStudyOptions.Parse(args) is not { } config) return Usage();
         var (play, hut, count, side, distance, width, height, quality, verify, combo, reference, output, clock) = config;
+        bool temporal = args[^1] is "temporal" or "temporal-lit";
         var materials = LightGallery.Materials();
         ISectionGenerator generator = hut ? new SolarHut(checked((byte)materials.HandleOf("demo:ember")), interactiveWindow: play) :
-            DemoWorlds.Generators.CreateSections(new(1337, DemoWorlds.Alpine, 1));
+            DemoWorlds.Generators.CreateSections(new(1337, args[1], 1));
         var terrain = new Terrain(generator, retainUnloadedEdits: true, sessionMaterials: materials);
         var settings = new VolumeLodSettings(2048, 512, VolumeLodStreamer.JobLimit) { Ao = ao };
         var sections = new SectionStreamer(terrain, null);
         sections.SetRadii(3, 3);
         VulkanRenderer? renderer = null;
         var lod = new VolumeLodStreamer(terrain, (k, v) => renderer!.SetVolumeMesh(k, v), settings, (k, v) => renderer!.SetAoMesh(k, v));
-        var sun = new SunShadowMaps(lod, count, side, distance);
+        var sun = new SunShadowMaps(lod, count, side, distance, filter) { ProbeVisibility = args[^1] == "temporal" };
         var registry = new PointLights();
         var pointMaps = combo ? new PointShadowMaps(lod, terrain.Bounds, registry, 256) : null;
         var frame = new PointLightFrame(registry) { Sun = reference ? null : sun, Shadows = pointMaps, Limit = 32 };
         var target = hut ? new Vector3(1, 4, 0) : new Vector3(28, ShadowScene.Top(generator, 28, 53) + 1, 53);
         var home = hut ? target + new Vector3(21, 14, 24) : new Vector3(42, 76, 79);
+        if (args[1] == "flat") home = target + new Vector3(6, 12, 14);
         if (play && hut) home = SolarHut.OutsideEye;
         var edit = hut ? SolarHut.Shutter : new Cell((int)target.X, (int)target.Y, (int)target.Z);
         var primary = new PointLight(new(target.X + 1, target.Y + 2, target.Z + 2), new(1, .40f, .15f), 35, 30) { CastsShadow = true };
@@ -137,6 +148,16 @@ internal static class SunExperiment
                 {
                     baselineJobs = lod.MeshJobs; baselineRevision = terrain.EditRevision; baselineOccupancy = terrain.OccupancyRevision;
                 }
+                return;
+            }
+            if (temporal)
+            {
+                if (!settled) throw new InvalidDataException("Temporal scene changed after warmup.");
+                SunTemporal.Measure(terrain, lod, g, frame, view, eye, width, height, output!, args[1]);
+                if (lod.MeshJobs != baselineJobs || terrain.EditRevision != baselineRevision)
+                    throw new InvalidDataException("Temporal capture changed the terrain.");
+                complete = true;
+                window.Close();
                 return;
             }
             if (quality)
@@ -309,7 +330,8 @@ internal static class SunExperiment
     private static int Usage()
     {
         Console.Error.WriteLine("--sun-demo hut|alpine [--hour H] [--day-seconds N] [--cascades 0..4] [--sun-size 256|512|1024] [--sun-distance 32..256]");
-        Console.Error.WriteLine("--sun-study hut|alpine 1080|1420|probe reference|direct|1|2|3|4 256|512|1024 32..256 <directory> timing|combo|quality|verify");
+        Console.Error.WriteLine("--sun-study hut|alpine 1080|1420|probe reference|direct|1|2|3|4 256|512|1024 32..256 <directory> timing|combo|quality|verify [--sun-filter nearest|pcf2|pcf3]");
+        Console.Error.WriteLine("--sun-study alpine|flat probe 2 512|1024 128 <directory> temporal | --sun-study alpine 1420 2 512|1024 128 <directory> temporal-lit");
         return 2;
     }
 }

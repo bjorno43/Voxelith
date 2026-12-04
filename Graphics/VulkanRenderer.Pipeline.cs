@@ -233,7 +233,8 @@ internal sealed unsafe partial class VulkanRenderer
         {
             using var streamSun = typeof(VulkanRenderer).Assembly.GetManifestResourceStream("Voxelith.Shaders.sun-light.glsl")!;
             using var sunSource = new StreamReader(streamSun);
-            palette += $"#define DIRECTIONAL_SUN 1\n#define SUN_COUNT {sun.Cascades.Length}\n";
+            palette += $"#define DIRECTIONAL_SUN 1\n#define SUN_COUNT {sun.Cascades.Length}\n#define SUN_FILTER {(int)sun.Filter}\n";
+            if (sun.ProbeVisibility) palette += "#define SUN_VISIBILITY_PROBE 1\n";
             shader = shader.Replace("/* SUN_LIGHT */", sunSource.ReadToEnd(), StringComparison.Ordinal);
         }
         if (palette != null)

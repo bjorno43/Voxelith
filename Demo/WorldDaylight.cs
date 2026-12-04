@@ -10,8 +10,9 @@ internal sealed class WorldDaylight
 {
     internal WorldTime Clock { get; } = new() { Hours = 8 };
     internal int Cascades { get; private set; } = 2;
-    internal int Size { get; private set; } = 512;
+    internal int Size { get; private set; } = 1024;
     internal int Distance { get; private set; } = 128;
+    internal SunShadowFilter Filter { get; private set; } = SunShadowFilter.Pcf2;
     private float azimuth;
 
     internal static WorldDaylight? Parse(ref string[] args)
@@ -23,11 +24,17 @@ internal sealed class WorldDaylight
         for (int i = 0; i < args.Length; i++)
         {
             string key = args[i];
-            if (key is not ("--sun" or "--time-paused" or "--hour" or "--day-seconds" or "--time-rate" or "--cascades" or "--sun-size" or "--sun-distance"))
+            if (key is not ("--sun" or "--time-paused" or "--hour" or "--day-seconds" or "--time-rate" or "--cascades" or "--sun-size" or "--sun-distance" or "--sun-filter"))
             { remaining.Add(key); continue; }
             if (!seen.Add(key)) throw new ArgumentException($"Duplicate option {key}.");
             if (key == "--sun") continue;
             if (key == "--time-paused") { day.Clock.Paused = true; continue; }
+            if (key == "--sun-filter")
+            {
+                if (++i == args.Length) throw new ArgumentException("Missing sun filter.");
+                day.Filter = SunShadowMaps.ParseFilter(args[i]);
+                continue;
+            }
             if (++i == args.Length || !double.TryParse(args[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v))
                 throw new ArgumentException($"{key} requires a finite number.");
             switch (key)
@@ -82,7 +89,7 @@ internal sealed class WorldDaylight
             { Cast: false } or { Cascades.Length: 0 } => "off",
             { Overflows: > 0 } => "caster limit",
             { Light.Intensity: 0 } => "night",
-            _ => $"{Cascades}x{Size}/{Distance}"
+            _ => $"{Cascades}x{Size}/{Distance} {Filter}"
         };
         return $"{TimeSpan.FromHours(Clock.Hours):hh\\:mm} {(Clock.Paused ? "paused" : $"{Clock.Rate:g}x")} | Y sun shadows {shadows}";
     }

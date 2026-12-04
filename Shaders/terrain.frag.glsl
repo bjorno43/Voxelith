@@ -228,6 +228,10 @@ void main() {
 #endif
 #ifdef DIRECTIONAL_SUN
     vec3 n = faceNormal[direction];
+#ifdef SUN_VISIBILITY_PROBE
+    outColor = vec4(vec3(solarVisibility(n)), 1.0);
+    return;
+#endif
     float cosine = max(0.0, dot(n, sun.direction.xyz));
     if (cosine * sun.direction.w > 0.0)
         shaded += albedo * sun.lightColor.rgb * (cosine * sun.direction.w * solarVisibility(n));

@@ -4,6 +4,8 @@ using Voxelith.World;
 
 namespace Voxelith.Graphics;
 
+internal enum SunShadowFilter { Nearest, Pcf2, Pcf3 }
+
 // Camera-centred orthographic cascades over the published volumetric cut.
 internal sealed class SunShadowMaps
 {
@@ -95,16 +97,27 @@ internal sealed class SunShadowMaps
         Cascades = [];
     }
     internal readonly int Side;
+    internal readonly SunShadowFilter Filter;
+    internal bool ProbeVisibility { get; init; }
+
+    internal static SunShadowFilter ParseFilter(string value) => value switch
+    {
+        "nearest" => SunShadowFilter.Nearest,
+        "pcf2" => SunShadowFilter.Pcf2,
+        "pcf3" => SunShadowFilter.Pcf3,
+        _ => throw new ArgumentException("Expected --sun-filter nearest|pcf2|pcf3.")
+    };
     internal DirectionalLight Light;
     internal Vector3 Sky;
     internal bool Cast = true;
     internal int Updates, Hits, Overflows, Candidates;
-    internal SunShadowMaps(VolumeLodStreamer lod, int count, int side, int distance)
+    internal SunShadowMaps(VolumeLodStreamer lod, int count, int side, int distance, SunShadowFilter filter = SunShadowFilter.Nearest)
     {
         if (count is < 0 or > 4 || side is not (256 or 512 or 1024) || distance is < 32 or > 256)
             throw new ArgumentOutOfRangeException(nameof(count));
         this.lod = lod;
         Side = side;
+        Filter = filter;
         Cascades = Enumerable.Range(0, count).Select(i => new Cascade(distance / (float)(1 << (count - i - 1)))).ToArray();
     }
     internal void Prepare(Cell eye, Vector3 fraction)

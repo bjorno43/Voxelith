@@ -18,7 +18,7 @@ internal sealed class WorldDemoLights
         WorldBounds bounds = default, int size = PointShadowMaps.DefaultResolution, bool shadows = false, float ambient = .18f, WorldDaylight? daylight = null)
     {
         Frame = new(lights) { Enabled = enabled || daylight != null,
-            Sun = daylight == null ? null : new SunShadowMaps(lod!, daylight.Cascades, daylight.Size, daylight.Distance), Limit = limit, Ambient = ambient, Stabilize = true,
+            Sun = daylight == null ? null : new SunShadowMaps(lod!, daylight.Cascades, daylight.Size, daylight.Distance, daylight.Filter), Limit = limit, Ambient = ambient, Stabilize = true,
             Shadows = lod == null ? null : new PointShadowMaps(lod, bounds, lights, size) { Enabled = shadows } };
         daylight?.Update(Frame, 0);
         if (enabled || daylight == null)

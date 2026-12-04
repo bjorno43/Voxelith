@@ -53,11 +53,14 @@ internal static class SunQuality
 
     private static void CheckWorldClockOptions()
     {
-        string[] options = ["--sun", "--hour", "-1", "--day-seconds", "60", "--time-rate", "2", "--time-paused",
+        string[] defaults = ["--sun"];
+        if (WorldDaylight.Parse(ref defaults) is not { Filter: SunShadowFilter.Pcf2, Size: 1024, Cascades: 2, Distance: 128 })
+            throw new InvalidDataException("Unexpected interactive sun shadow profile.");
+        string[] options = ["--sun", "--sun-filter", "pcf3", "--hour", "-1", "--day-seconds", "60", "--time-rate", "2", "--time-paused",
             "--cascades", "4", "--sun-size", "1024", "--sun-distance", "256", "--world", "example"];
         var day = WorldDaylight.Parse(ref options)!;
         if (options is not ["--world", "example"] || day.Clock.Hours != 23 || !day.Clock.Paused ||
-            day.Cascades != 4 || day.Size != 1024 || day.Distance != 256) throw new InvalidDataException("World daylight options lost.");
+            day.Filter != SunShadowFilter.Pcf3 || day.Cascades != 4 || day.Size != 1024 || day.Distance != 256) throw new InvalidDataException("World daylight options lost.");
         foreach (int hz in new[] { 30, 240 })
         {
             day.Clock.Hours = 23; day.Clock.Paused = false;
@@ -147,7 +150,33 @@ internal static class SunQuality
             if (!grids.TryGetValue(section, out var g)) grids[section] = g = lod.PublishedGridAt(section);
             return g == null ? (-1, 0) : (g.IsSolidAt(p) ? 1 : 0, g.Brick.Level);
         }
+        (int Clear, int Known) ContactCoverage(int x, int y, float z, Vector3 p, Vector3 n, Vector3 direction)
+        {
+            // Resolve a near-corner contact as a pixel footprint, independently of
+            // the shadow raster. Trace the same receiving plane at 8x8 subpixels.
+            int clear = 0, known = 0;
+            for (int sy = 0; sy < 8; sy++)
+                for (int sx = 0; sx < 8; sx++)
+                {
+                    var q = Vector4.Transform(new Vector4(2 * (x + (sx + .5f) / 8) / w - 1,
+                        2 * (y + (sy + .5f) / 8) / h - 1, z, 1), inverse);
+                    var ray = new Vector3(q.X, q.Y, q.Z) / q.W - eye;
+                    var start = eye + ray * (Vector3.Dot(p - eye, n) / Vector3.Dot(ray, n));
+                    var sample = ShadowOracle.Walk(start, n, start + direction * 704, default, 1400, Query);
+                    if (sample.Hit == ShadowOracle.Hit.Clear) clear++;
+                    if (sample.Hit is ShadowOracle.Hit.Clear or ShadowOracle.Hit.Blocked) known++;
+                }
+            return (clear, known);
+        }
         int lit = 0, dark = 0, leaks = 0, acne = 0, band = 0, bandErrors = 0, offscreen = 0, offscreenLeaks = 0, unknown = 0;
+        int darkenedContact = 0, peakClosedPatchGain = 0, contactHalfLinear = 0, fullyBlockedContactLeaks = 0;
+        double maxContactFraction = 0;
+        object? brightestContact = null;
+        static double Linear(byte srgb)
+        {
+            double v = srgb / 255.0;
+            return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+        }
         int patch = 0, patchLit = 0, grazing = 0, grazingErrors = 0, longShadows = 0, longLeaks = 0, contact = 0, contactLeaks = 0;
         int fixedSamples = 0, fixedErrors = 0, distantBlocked = 0, distantLeaks = 0;
         var direction = sun.Light.TowardSource;
@@ -188,7 +217,26 @@ internal static class SunQuality
                 {
                     float separation = Vector3.Distance(trace.Cell.Position + new Vector3(.5f), p);
                     if (separation >= 16) { longShadows++; if (illuminated) longLeaks++; }
-                    if (separation <= 1.5f) { contact++; if (illuminated) contactLeaks++; }
+                    if (separation <= 1.5f)
+                    {
+                        contact++;
+                        if (illuminated) contactLeaks++; // Historical half-contrast measurement on sRGB bytes.
+                        if (actual[k] == ambient[k]) darkenedContact++;
+                        double baseline = Linear(ambient[k]);
+                        double fraction = (Linear(actual[k]) - baseline) / (Linear(direct[k]) - baseline);
+                        if (fraction >= .5) contactHalfLinear++;
+                        if (fraction > maxContactFraction || fraction >= .5)
+                        {
+                            var (clear, known) = ContactCoverage(x, y, depth[i], p, n, direction);
+                            if (fraction >= .5 && clear == 0 && known == 64) fullyBlockedContactLeaks++;
+                            if (fraction >= maxContactFraction)
+                            {
+                                maxContactFraction = fraction;
+                                brightestContact = new { x, y, clear, known, px = p.X, py = p.Y, pz = p.Z, nx = n.X, ny = n.Y, nz = n.Z,
+                                    bx = trace.Cell.X, by = trace.Cell.Y, bz = trace.Cell.Z, distance, incidence = Vector3.Dot(n, direction) };
+                            }
+                        }
+                    }
                     var clip = Vector4.Transform(new Vector4(trace.Cell.Position + new Vector3(.5f), 1), vp);
                     if (clip.W <= 0 || Math.Abs(clip.X) > clip.W || Math.Abs(clip.Y) > clip.W || clip.Z < 0 || clip.Z > clip.W)
                     { offscreen++; if (illuminated) offscreenLeaks++; }
@@ -199,12 +247,16 @@ internal static class SunQuality
                     var front = p + direction * ((7 - p.X) / direction.X);
                     var back = p + direction * ((8 - p.X) / direction.X);
                     if (front.Y > 5.04f && back.Y < 5.96f && front.Z > .04f && back.Z < .96f)
-                    { patch++; if (illuminated) patchLit++; }
+                    {
+                        patch++;
+                        if (illuminated) patchLit++;
+                        if (stage == 1) peakClosedPatchGain = Math.Max(peakClosedPatchGain, actual[k] - ambient[k]);
+                    }
                 }
             }
         bool standard = sun.Cascades.Length == 2 && sun.Side == 512 && sun.Cascades[^1].Radius == 128;
         if (lit + dark < 100 || hut && (patch < 5 || standard && (stage == 1 ? patchLit != 0 : patchLit < patch * .75)))
             throw new InvalidDataException($"Sun receiver fixture stage {stage}: lit {lit}, dark {dark}, window {patchLit}/{patch}, leaks {leaks}.");
-        return new { stage, lit, dark, leaks, acne, unknown, band, bandErrors, offscreen, offscreenLeaks, grazing, grazingErrors, patch, patchLit, longShadows, longLeaks, contact, contactLeaks, fixedSamples, fixedErrors, distantBlocked, distantLeaks };
+        return new { stage, peakClosedPatchGain, darkenedContact, contactHalfLinear, fullyBlockedContactLeaks, maxContactFraction, brightestContact, lit, dark, leaks, acne, unknown, band, bandErrors, offscreen, offscreenLeaks, grazing, grazingErrors, patch, patchLit, longShadows, longLeaks, contact, contactLeaks, fixedSamples, fixedErrors, distantBlocked, distantLeaks };
     }
 }

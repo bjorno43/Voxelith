@@ -8,18 +8,42 @@ layout(std140,set=0,binding=6) uniform SunFrame {
 } sun;
 #if SUN_COUNT > 0
 layout(set=0,binding=7) uniform sampler2D solarAtlas;
+// Compare depth at each sampled texel centre on the actual receiver plane.
+float solarTap(int i, int side, ivec2 at, vec2 center, float receiver, float depthScale, vec2 slope) {
+    ivec2 t = clamp(at, ivec2(0), ivec2(side-1));
+    float stored = texelFetch(solarAtlas, t + ivec2(i*side,0), 0).r;
+    float separation = (receiver-stored)*depthScale + dot(vec2(t)-center,slope);
+    return stored >= 1.0 || separation <= .003 ? 1.0 : 0.0;
+}
 float solarSample(int i, vec4 p, vec3 n) {
     SolarMap m = sun.maps[i];
-    vec2 uv = vec2(dot(m.x,p),dot(m.y,p)) * .5 + .5;
     int side = textureSize(solarAtlas,0).y;
-    ivec2 texel = clamp(ivec2(uv*side),ivec2(0),ivec2(side-1));
-    float stored = texelFetch(solarAtlas, texel + ivec2(i*side,0),0).r;
-    // Evaluate the receiving face plane at this texel's center in world units.
-    vec2 shift = (vec2(texel) + .5 - uv*side) * m.settings.y;
-    float correction = dot(n, normalize(m.x.xyz)*shift.x + normalize(m.y.xyz)*shift.y);
-    float incidence = max(dot(n,sun.direction.xyz), 0.00001);
-    float separation = (dot(m.z,p) - stored) * m.settings.z * incidence + correction;
-    return stored >= 1.0 || separation <= .003 ? 1.0 : 0.0;
+    vec2 grid = (vec2(dot(m.x,p),dot(m.y,p)) * .5 + .5) * side;
+    vec2 center = grid - .5;
+    float receiver = dot(m.z,p);
+    float depthScale = m.settings.z * max(dot(n,sun.direction.xyz), .00001);
+    vec2 slope = m.settings.y * vec2(dot(n,normalize(m.x.xyz)),dot(n,normalize(m.y.xyz)));
+#if SUN_FILTER == 0
+    return solarTap(i,side,ivec2(floor(grid)),center,receiver,depthScale,slope);
+#elif SUN_FILTER == 1
+    ivec2 base = ivec2(floor(center));
+    vec2 f = fract(center);
+    float a = solarTap(i,side,base,center,receiver,depthScale,slope);
+    float b = solarTap(i,side,base+ivec2(1,0),center,receiver,depthScale,slope);
+    float c = solarTap(i,side,base+ivec2(0,1),center,receiver,depthScale,slope);
+    float d = solarTap(i,side,base+ivec2(1,1),center,receiver,depthScale,slope);
+    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+#else
+    // Separable quadratic B-spline, continuous as the central texel advances.
+    ivec2 base = ivec2(floor(grid));
+    vec2 f = fract(grid)-.5;
+    vec2 w[3] = vec2[3](.5*(.5-f)*(.5-f), .75-f*f, .5*(.5+f)*(.5+f));
+    float sum = 0.0;
+    for (int y=0; y<3; y++)
+        for (int x=0; x<3; x++)
+            sum += w[x].x * w[y].y * solarTap(i,side,base+ivec2(x-1,y-1),center,receiver,depthScale,slope);
+    return sum;
+#endif
 }
 #endif
 float solarVisibility(vec3 n) {
