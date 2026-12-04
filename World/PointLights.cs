@@ -34,6 +34,8 @@ internal sealed class PointLights
         return id;
     }
 
+    internal bool TryGet(int id, out PointLight light) => lights.TryGetValue(id, out light);
+
     internal void Update(int id, PointLight light)
     {
         light.Validate();

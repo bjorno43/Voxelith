@@ -59,6 +59,12 @@ internal sealed unsafe partial class VulkanRenderer
             bindings[bindingCount++] = new(3, DescriptorType.UniformBuffer, 1, ShaderStageFlags.FragmentBit);
             bindings[bindingCount++] = new(4, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
             storageCount++;
+            if (lighting.Shadows is { } shadows)
+            {
+                if (lighting.Tiles != null || !SharedTerrain) throw new NotSupportedException("Shadow probe requires global lights and the terrain arena.");
+                CreateShadowAtlas(shadows, properties.Limits);
+                bindings[bindingCount++] = new(5, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
+            }
             if (lighting.Tiles is { } grid)
             {
                 ulong maskBytes = (ulong)grid.Masks.Length * sizeof(uint);
@@ -80,7 +86,8 @@ internal sealed unsafe partial class VulkanRenderer
         DescriptorPoolSize* sizes = stackalloc DescriptorPoolSize[3];
         uint sizeCount = 1;
         sizes[0] = new(DescriptorType.StorageBuffer, storageCount);
-        if (textured) sizes[sizeCount++] = new(DescriptorType.CombinedImageSampler, 1);
+        uint samplers = (textured ? 1u : 0u) + (lighting?.Shadows == null ? 0u : 1u);
+        if (samplers != 0) sizes[sizeCount++] = new(DescriptorType.CombinedImageSampler, samplers);
         if (lighting != null) sizes[sizeCount++] = new(DescriptorType.UniformBuffer, 1);
         var pool = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo,
             MaxSets = 1, PoolSizeCount = sizeCount, PPoolSizes = sizes };
@@ -105,6 +112,17 @@ internal sealed unsafe partial class VulkanRenderer
             write.DescriptorType = DescriptorType.StorageBuffer;
             write.PBufferInfo = &emission;
             vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+        }
+        if (lighting?.Shadows != null)
+        {
+            var atlas = new DescriptorImageInfo(shadowSampler, shadowView, ImageLayout.DepthStencilReadOnlyOptimal);
+            write.DstBinding = 5;
+            write.DescriptorType = DescriptorType.CombinedImageSampler;
+            write.PImageInfo = &atlas;
+            write.PBufferInfo = null;
+            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+            write.DescriptorType = DescriptorType.StorageBuffer;
+            write.PImageInfo = null;
         }
         if (lighting?.Tiles != null)
         {
@@ -136,6 +154,7 @@ internal sealed unsafe partial class VulkanRenderer
     {
         if (materialPool.Handle != 0) vk.DestroyDescriptorPool(device, materialPool, null);
         if (materialSetLayout.Handle != 0) vk.DestroyDescriptorSetLayout(device, materialSetLayout, null);
+        DestroyShadowAtlas();
         DestroyMappedBuffer(tileMasks);
         DestroyMappedBuffer(tileRecords);
         DestroyMappedBuffer(lightBuffer);

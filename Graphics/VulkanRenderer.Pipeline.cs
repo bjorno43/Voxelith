@@ -42,8 +42,12 @@ internal sealed unsafe partial class VulkanRenderer
             fragmentCode ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette), overlay: false);
         if (lighting != null)
             lightPipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
-                lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n"),
+                lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n" +
+                    (lighting.Shadows == null ? "" : "#define POINT_SHADOWS 1\n")),
                 overlay: false);
+        if (lighting?.Shadows != null)
+            shadowPipeline = CreateGraphicsPipeline(colorFormat, CompileShader("shadow-depth.vert.glsl", ShaderKind.VertexShader,
+                ao == null ? "" : "#define PACKED_AO 1\n"), null, overlay: false);
         if (lighting?.Tiles is { } tiles)
             tilePipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
                 tileFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
@@ -52,14 +56,14 @@ internal sealed unsafe partial class VulkanRenderer
                         (clusters.Config.Packed ? "#define PACKED_INDICES 1\n" : "") : "")), overlay: false);
     }
 
-    private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[] fragmentSpirv, bool overlay)
+    private Pipeline CreateGraphicsPipeline(Format colorFormat, byte[] vertexSpirv, byte[]? fragmentSpirv, bool overlay)
     {
         ShaderModule vertex = default;
         ShaderModule fragment = default;
         try
         {
             vertex = CreateShaderModule(vertexSpirv);
-            fragment = CreateShaderModule(fragmentSpirv);
+            if (fragmentSpirv != null) fragment = CreateShaderModule(fragmentSpirv);
             var entry = stackalloc byte[] { (byte)'m', (byte)'a', (byte)'i', (byte)'n', 0 };
             var stages = stackalloc PipelineShaderStageCreateInfo[2];
             stages[0] = new PipelineShaderStageCreateInfo
@@ -76,7 +80,7 @@ internal sealed unsafe partial class VulkanRenderer
                 Module = fragment,
                 PName = entry
             };
-            return CreateGraphicsPipeline(colorFormat, stages, overlay);
+            return CreateGraphicsPipeline(colorFormat, stages, overlay, depthOnly: fragmentSpirv == null);
         }
         finally
         {
@@ -87,7 +91,7 @@ internal sealed unsafe partial class VulkanRenderer
         }
     }
 
-    private Pipeline CreateGraphicsPipeline(Format colorFormat, PipelineShaderStageCreateInfo* stages, bool overlay)
+    private Pipeline CreateGraphicsPipeline(Format colorFormat, PipelineShaderStageCreateInfo* stages, bool overlay, bool depthOnly = false)
     {
         var bindings = stackalloc VertexInputBindingDescription[2];
         bindings[0] = new VertexInputBindingDescription(0, (uint)sizeof(Vertex), VertexInputRate.Vertex);
@@ -110,9 +114,9 @@ internal sealed unsafe partial class VulkanRenderer
         var vertexInput = new PipelineVertexInputStateCreateInfo
         {
             SType = StructureType.PipelineVertexInputStateCreateInfo,
-            VertexBindingDescriptionCount = !overlay && SharedTerrain ? 2u : 1u,
+            VertexBindingDescriptionCount = !depthOnly && !overlay && SharedTerrain ? 2u : 1u,
             PVertexBindingDescriptions = bindings,
-            VertexAttributeDescriptionCount = !overlay && SharedTerrain ? 3u : 2u,
+            VertexAttributeDescriptionCount = depthOnly ? 1u : !overlay && SharedTerrain ? 3u : 2u,
             PVertexAttributeDescriptions = attributes
         };
         var assembly = new PipelineInputAssemblyStateCreateInfo
@@ -157,7 +161,7 @@ internal sealed unsafe partial class VulkanRenderer
         var blend = new PipelineColorBlendStateCreateInfo
         {
             SType = StructureType.PipelineColorBlendStateCreateInfo,
-            AttachmentCount = 1,
+            AttachmentCount = depthOnly ? 0u : 1u,
             PAttachments = &attachment
         };
         var states = stackalloc DynamicState[] { DynamicState.Viewport, DynamicState.Scissor };
@@ -170,15 +174,15 @@ internal sealed unsafe partial class VulkanRenderer
         var rendering = new PipelineRenderingCreateInfo
         {
             SType = StructureType.PipelineRenderingCreateInfo,
-            ColorAttachmentCount = 1,
+            ColorAttachmentCount = depthOnly ? 0u : 1u,
             PColorAttachmentFormats = &colorFormat,
-            DepthAttachmentFormat = depthFormat
+            DepthAttachmentFormat = depthOnly ? Format.D32Sfloat : depthFormat
         };
         var info = new GraphicsPipelineCreateInfo
         {
             SType = StructureType.GraphicsPipelineCreateInfo,
             PNext = &rendering,
-            StageCount = 2,
+            StageCount = depthOnly ? 1u : 2u,
             PStages = stages,
             PVertexInputState = &vertexInput,
             PInputAssemblyState = &assembly,
@@ -228,6 +232,12 @@ internal sealed unsafe partial class VulkanRenderer
                 "#define VOXEL_AO_STRENGTH 1\n#define VOXEL_AO_FADE 1\n#define VOXEL_AO_RANGE 1\n");
         if (palette != null)
             shader = shader.Replace("/* MATERIAL_PALETTE */", palette, StringComparison.Ordinal);
+        if (lighting?.Shadows != null && filename is "terrain.frag.glsl" or "shadow-depth.vert.glsl")
+        {
+            using var axes = typeof(VulkanRenderer).Assembly.GetManifestResourceStream("Voxelith.Shaders.shadow-axes.glsl")!;
+            using var source = new StreamReader(axes);
+            shader = shader.Replace("/* SHADOW_AXES */", source.ReadToEnd(), StringComparison.Ordinal);
+        }
         return CompileSource(filename, kind, shader);
     }
 

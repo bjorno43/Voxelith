@@ -53,6 +53,8 @@ internal sealed unsafe partial class VulkanRenderer
             return;
         }
         SelectedLights = lighting.Select(new Span<GpuPointLight>(ptr + 32, PointLightFrame.MaxSelected));
+        if (lighting.Shadows is { } shadows)
+            shadows.Prepare(lighting, new Span<GpuPointLight>(ptr + 32, SelectedLights));
         if (measure) LightSelectionMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         *(Cell*)ptr = lighting.Origin;
         *(int*)(ptr + 12) = SelectedLights;

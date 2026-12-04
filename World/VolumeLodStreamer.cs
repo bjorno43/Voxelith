@@ -134,6 +134,9 @@ internal sealed partial class VolumeLodStreamer(Terrain terrain, Action<VolumeMe
         activeRequest == new Request(focus, detail) && activeRevision == terrain.EditRevision &&
         (!activeCoarse || rejectedDetail == activeRequest);
 
+    internal VolumeGrid? PublishedGridAt(SectionCoord coord) => activeCut?.At(coord) is VolumeBrick brick &&
+        active.TryGetValue(brick, out var entry) ? entry.Grid : null;
+
     public VolumeMesh? ActiveMeshAt(SectionCoord coord) => activeCut?.At(coord) is VolumeBrick brick &&
         active.TryGetValue(brick, out var entry) && entry.Vertices != 0 ? entry.Mesh : null;
 

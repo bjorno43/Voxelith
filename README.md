@@ -38,6 +38,8 @@ De technische proef met ruimtelijke lichtselectie vergelijkt 16- en 32-pixeltege
 
 De vervolgproef met diepteclusters vergelijkt de camerascore met een lokale schatting van de lichtbijdrage. Vier logaritmische schijven behielden met cap 32 op de volledige dichte nederzettingsvlucht 92,3% van het directe licht. De CPU-opbouwkosten bepaalden de keuze voor het bestaande interactieve profiel. [Beelden, kwaliteitsproef en native metingen](docs/benchmarks/2026-12-04-clustered-forward/README.md)
 
+Een afzonderlijke schaduwproef gebruikt zes dieptebeelden per puntlicht. De deurproef vergelijkt het opgenomen Vulkan-beeld met lichtstralen door zowel de oorspronkelijke voxels als het gepubliceerde terrein. [Ontwerp](docs/puntlichtschaduwen.md) · [Beelden, meetmatrix en startcommando](docs/benchmarks/2026-12-04-puntlichtschaduwen/README.md)
+
 ### Afzonderlijke puntlichtdemo
 
 De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.

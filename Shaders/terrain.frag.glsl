@@ -46,6 +46,36 @@ layout(std430, set=0, binding=5) readonly buffer TileRecords { PointLight record
 layout(std430, set=0, binding=6) readonly buffer TileLists { uint masks[]; };
 #endif
 
+#ifdef POINT_SHADOWS
+/* SHADOW_AXES */
+layout(set=0, binding=5) uniform sampler2D shadowAtlas;
+float shadowVisibility(PointLight lamp, vec3 delta, vec3 normal) {
+    int row = int(lamp.radiance.w);
+    if (row <= 0) return row == 0 ? 1.0 : 0.0;
+    vec3 v = -delta, axis = abs(v);
+    int f = axis.x >= max(axis.y,axis.z) ? (v.x >= 0 ? 0 : 1)
+          : axis.y >= axis.z ? (v.y >= 0 ? 2 : 3) : (v.z >= 0 ? 4 : 5);
+    vec3 p = shadowAxes(v,f);
+    if (p.z <= shadowNear) return 1.0;
+    int side = textureSize(shadowAtlas,0).x / 6;
+    ivec2 texel = clamp(ivec2((0.5*p.xy/p.z+0.5)*side), ivec2(0), ivec2(side-1));
+    float stored = texelFetch(shadowAtlas, texel + ivec2(f,row-1)*side, 0).r;
+    if (stored >= 1.0) return 1.0;
+    // Compare the receiver plane at the sampled texel center to avoid nearest-depth self-shadow.
+    vec3 ray = vec3((vec2(texel)+0.5)*(2.0/side)-1.0,1.0);
+    vec3 n = shadowAxes(normal,f);
+    float denom = dot(ray,n), receiver = p.z;
+    if (abs(denom) > 0.0001)
+        receiver += clamp(dot(p,n)/denom-p.z, -2.0*p.z/side, 2.0*p.z/side);
+    float range = inversesqrt(lamp.positionInvRange2.w);
+    float axial = shadowNear / (1.0-stored*(1.0-shadowNear/range));
+    // At a grazing angle the texel center may lie far along the same plane.
+    // Test plane membership in normal-distance units before the bounded depth comparison.
+    if (abs(dot(ray*axial-p,n)) < 0.001) return 1.0;
+    return receiver <= axial + 0.003 + 0.00005*p.z ? 1.0 : 0.0;
+}
+#endif
+
 vec3 directLight(vec3 normal) {
     vec3 surface = vec3(chunkOrigin - lightFrame.originCount.xyz) + localPosition;
     vec3 sum = vec3(0);
@@ -92,6 +122,9 @@ vec3 directLight(vec3 normal) {
         float d2 = dot(delta, delta);
         float window = max(0.0, 1.0 - d2 * light.positionInvRange2.w);
         float cosine = max(0.0, dot(delta, normal)) * inversesqrt(max(d2, 1e-8));
+#ifdef POINT_SHADOWS
+        if (cosine > 0.0 && window > 0.0) cosine *= shadowVisibility(light,delta,normal);
+#endif
         sum += light.radiance.rgb * (cosine * window * window / (1.0 + d2));
     }
 #if defined(TILE_SIZE) && !defined(PACKED_INDICES)

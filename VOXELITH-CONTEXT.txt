@@ -1,5 +1,5 @@
 VOXELITH — PROJECTOVERDRACHT
-2 december 2026
+4 december 2026
 
 Bron: de leesbare geschiedenis van de Codex-chat “Verken Voxelith-engine
 haalbaarheid” (01a22890-0090-77e2-94a6-d4b3489fd6eb), de werkmap en de
@@ -170,6 +170,18 @@ binnen één diepteschijf. De globale lijst blijft het interactieve profiel.
 De proef is apart startbaar en verdere optimalisatie van lichtselectie is
 geparkeerd. De meetgegevens en reproductie staan in
 docs/benchmarks/2026-12-04-clustered-forward/README.md.
+
+De puntlichtschaduwproef is apart bereikbaar via --point-shadow-study. De
+globale lichtlijst blijft het interactieve profiel en verdere selectieoptimalisatie
+is geparkeerd. Het voorstel voor bespreking is één gecachte schaduwlamp, zes
+D32-vlakken van 256² en een eigen updatebudget. De renderer gebruikt gepubliceerde
+LOD-meshes rondom de lamp, inclusief casters buiten beeld. De CPU-DDA vergelijkt
+oorspronkelijke bezetting en gepubliceerde vorm op dezelfde zichtbare ontvangers.
+Bij acht voortdurend bewegende schaduwlampen kan het budget van twee rijupdates
+per frame zes directe bijdragen tijdelijk onderdrukken. De proef is technisch
+geverifieerd. Een productiebesluit en handmatige acceptatie staan open.
+Ontwerp en nieuwe benchmarkreferentie staan in docs/puntlichtschaduwen.md en
+docs/benchmarks/2026-12-04-puntlichtschaduwen/README.md.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

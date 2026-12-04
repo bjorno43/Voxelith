@@ -11,6 +11,7 @@ internal sealed class PointLightFrame(PointLights lights)
     internal const int BufferBytes = 32 + MaxSelected * 32;
     private readonly (float Score, int Id, GpuPointLight Light)[] best = new (float, int, GpuPointLight)[MaxSelected];
     private readonly HashSet<int> retained = new(MaxSelected);
+    internal PointShadowProbe? Shadows { get; init; }
     internal TileLightGrid? Tiles { get; init; }
     internal bool UseTiles { get; set; }
     internal void BuildTiles() => Tiles!.Build(lights);

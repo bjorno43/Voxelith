@@ -39,7 +39,7 @@ internal sealed unsafe partial class VulkanRenderer
         {
             SType = StructureType.QueryPoolCreateInfo,
             QueryType = QueryType.Timestamp,
-            QueryCount = 4
+            QueryCount = lighting?.Shadows == null ? 4u : 6u
         };
         Check(vk.CreateQueryPool(device, &info, null, out timestampQueries), "Create timestamp queries");
     }
@@ -49,6 +49,8 @@ internal sealed unsafe partial class VulkanRenderer
         if (!timestampPending)
             return null;
         timestampPending = false;
+        LastShadowGpuMs = shadowTimestampPending ? ReadTimestampPair(4) : 0;
+        shadowTimestampPending = false;
         return ReadTimestampPair(0);
     }
 

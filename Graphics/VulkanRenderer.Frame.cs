@@ -347,7 +347,7 @@ internal sealed unsafe partial class VulkanRenderer
         Check(vk.BeginCommandBuffer(commandBuffer, &begin), "Begin frame commands");
         if (timed && timestampQueries.Handle != 0)
         {
-            vk.CmdResetQueryPool(commandBuffer, timestampQueries, 0, 4);
+            vk.CmdResetQueryPool(commandBuffer, timestampQueries, 0, lighting?.Shadows == null ? 4u : 6u);
             vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.TopOfPipeBit, timestampQueries, 0);
         }
         RecordArenaTransfer(timed, ref phases);
@@ -363,6 +363,7 @@ internal sealed unsafe partial class VulkanRenderer
             if (measure)
                 terrainCpu = Stopwatch.GetElapsedTime(prepareStart).TotalMilliseconds;
         }
+        if (lighting?.Shadows is { } shadows) RecordShadows(shadows, timed);
         Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
             PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.ColorAttachmentOutputBit, 0, AccessFlags.ColorAttachmentWriteBit);
         Transition(depthImage, ImageAspectFlags.DepthBit, ImageLayout.Undefined, ImageLayout.DepthStencilAttachmentOptimal,
@@ -585,6 +586,8 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void DestroySwapchain()
     {
+        if (shadowPipeline.Handle != 0) vk.DestroyPipeline(device, shadowPipeline, null);
+        shadowPipeline = default;
         if (tilePipeline.Handle != 0) vk.DestroyPipeline(device, tilePipeline, null);
         tilePipeline = default;
         if (lightPipeline.Handle != 0) vk.DestroyPipeline(device, lightPipeline, null);

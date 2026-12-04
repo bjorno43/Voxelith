@@ -40,6 +40,8 @@ if (args is ["--open-light-route", "settlement" or "alpine" or "vertical", var r
     var (w, h) = resolution switch { "1080" => (1920, 1080), "1420" => (3440, 1420), _ => (480, 270) };
     return OpenLightRoute.Run(args[1], w, h, sourceCount, routeBudget, args[5], lightOutput, ao);
 }
+if (args is ["--point-shadow-smoke"]) return ShadowOracle.Smoke();
+if (args is ["--point-shadow-study", .. var shadowOptions]) return PointShadowStudy.Run(shadowOptions, ao);
 if (args is ["--point-light-smoke"]) return PointLightChecks.Contracts();
 if (args is ["--point-light-demo"]) return PointLightDemo.Run(ao);
 if (args is ["--point-light-study", "reference" or "gpu" or "cpu" or "legacy" or "verify", _, ..] &&
