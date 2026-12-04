@@ -9,11 +9,11 @@ internal static class ShadowOracle
 {
     internal enum Hit { Clear, Blocked, Unknown, Exhausted }
     private sealed record Source(SectionData Data, Dictionary<int, uint>? Edits, VolumeGrid? Grid);
-    private readonly record struct Trace(Hit Hit, int Steps, bool Mixed, Cell Cell);
+    internal readonly record struct Trace(Hit Hit, int Steps, bool Mixed, Cell Cell);
     private readonly record struct Sample(Vector3 Position, Vector3 Normal, bool Shadowed);
 
     // All coordinates are local to the integer light anchor; never add a small bias to a huge absolute float.
-    private static Trace Walk(Vector3 surface, Vector3 normal, Vector3 lamp, Cell anchor, int budget,
+    internal static Trace Walk(Vector3 surface, Vector3 normal, Vector3 lamp, Cell anchor, int budget,
         Func<Cell, (int Solid, int Level)> query)
     {
         var p = surface + normal * .002f;

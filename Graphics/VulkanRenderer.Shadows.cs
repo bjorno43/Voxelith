@@ -72,11 +72,17 @@ internal sealed unsafe partial class VulkanRenderer
     private void CreateShadowAtlas(PointShadowMaps probe, PhysicalDeviceLimits limits)
     {
         uint w = (uint)(6 * probe.Resolution), h = (uint)(probe.Rows.Length * probe.Resolution);
+        CreateSampledDepthAtlas(w, h, limits, textured ? 2u : 1u, ref shadowImage, ref shadowMemory, ref shadowView, ref shadowSampler, out ShadowBytes);
+    }
+
+    private void CreateSampledDepthAtlas(uint w, uint h, PhysicalDeviceLimits limits, uint samplers,
+        ref Image image, ref DeviceMemory memory, ref ImageView view, ref Sampler depthSampler, out ulong bytes)
+    {
         vk.GetPhysicalDeviceFormatProperties(physicalDevice, Format.D32Sfloat, out var properties);
         var required = FormatFeatureFlags.DepthStencilAttachmentBit | FormatFeatureFlags.SampledImageBit;
         if ((properties.OptimalTilingFeatures & required) != required || Math.Max(w, h) > limits.MaxImageDimension2D ||
-            w > limits.MaxFramebufferWidth || h > limits.MaxFramebufferHeight || limits.MaxPerStageDescriptorSamplers < (textured ? 2 : 1))
-            throw new NotSupportedException("Device cannot sample the requested D32 point-shadow atlas.");
+            w > limits.MaxFramebufferWidth || h > limits.MaxFramebufferHeight || limits.MaxPerStageDescriptorSamplers < samplers)
+            throw new NotSupportedException("Device cannot sample the requested D32 depth atlas.");
         var info = new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo,
@@ -90,12 +96,12 @@ internal sealed unsafe partial class VulkanRenderer
             Usage = ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.SampledBit,
             SharingMode = SharingMode.Exclusive
         };
-        Check(vk.CreateImage(device, &info, null, out shadowImage), "Create shadow atlas");
-        vk.GetImageMemoryRequirements(device, shadowImage, out var req);
-        ShadowBytes = req.Size;
-        shadowMemory = Allocate(req, MemoryPropertyFlags.DeviceLocalBit, out _, checkBudget: true);
-        Check(vk.BindImageMemory(device, shadowImage, shadowMemory, 0), "Bind shadow atlas");
-        shadowView = CreateImageView(shadowImage, Format.D32Sfloat, ImageAspectFlags.DepthBit);
+        Check(vk.CreateImage(device, &info, null, out image), "Create shadow atlas");
+        vk.GetImageMemoryRequirements(device, image, out var req);
+        bytes = req.Size;
+        memory = Allocate(req, MemoryPropertyFlags.DeviceLocalBit, out _, checkBudget: true);
+        Check(vk.BindImageMemory(device, image, memory, 0), "Bind shadow atlas");
+        view = CreateImageView(image, Format.D32Sfloat, ImageAspectFlags.DepthBit);
         var sampler = new SamplerCreateInfo
         {
             SType = StructureType.SamplerCreateInfo,
@@ -106,7 +112,7 @@ internal sealed unsafe partial class VulkanRenderer
             AddressModeV = SamplerAddressMode.ClampToEdge,
             AddressModeW = SamplerAddressMode.ClampToEdge
         };
-        Check(vk.CreateSampler(device, &sampler, null, out shadowSampler), "Create shadow sampler");
+        Check(vk.CreateSampler(device, &sampler, null, out depthSampler), "Create shadow sampler");
     }
 
     private void RecordShadows(PointShadowMaps probe, bool timed)

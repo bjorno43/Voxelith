@@ -76,6 +76,8 @@ float shadowVisibility(PointLight lamp, vec3 delta, vec3 normal) {
 }
 #endif
 
+/* SUN_LIGHT */
+
 vec3 directLight(vec3 normal) {
     vec3 surface = vec3(chunkOrigin - lightFrame.originCount.xyz) + localPosition;
     vec3 sum = vec3(0);
@@ -224,5 +226,13 @@ void main() {
 #ifdef POINT_LIGHTS
     shaded = shaded * lightFrame.environment.x + albedo * directLight(faceNormal[direction]) + emissionTable.value[material].rgb;
 #endif
+#ifdef SUN_STUDY
+    vec3 n = faceNormal[direction];
+    float cosine = max(0.0, dot(n, sun.direction.xyz));
+    if (cosine * sun.direction.w > 0.0)
+        shaded += albedo * sun.lightColor.rgb * (cosine * sun.direction.w * solarVisibility(n));
+    outColor = vec4(mix(shaded, sun.sky.rgb, haze), 1.0);
+#else
     outColor = vec4(mix(shaded, vec3(.30, .54, .77), haze), 1.0);
+#endif
 }

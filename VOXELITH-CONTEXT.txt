@@ -190,7 +190,18 @@ De bewerkbare testwereld start met:
 dotnet run -c Release -- --world saves/schaduwbouw.json --generator shadow-room --point-shadows --ao on
 De bouwtest, de vergelijking met het schaduwvrije pad op Alpine en Vertical en
 de beeldmetingen staan in docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md.
-De technische verificatie is uitgevoerd. Handmatige visuele acceptatie is open.
+Bjorn heeft de technische resultaten en zijn handmatige playtest van 98f4549 op 4 december 2026 geaccepteerd.
+
+Zonlicht is een afzonderlijke technische proef met een rendereronafhankelijke klok,
+een lineair richtingslicht en een dagkleur voor zowel hemel als atmosferische menging.
+Start met dotnet run -c Release -- --sun-demo hut --hour 8 --ao on (of alpine).
+Twee gecachte D32-kaarten van 512² over 128 voxels gebruiken 2 MiB. Met H vergelijk
+je de directe zon met en zonder occlusie. P pauzeert de klok. V en B demonstreren
+het bewerkbare raam in de hut. Gewone werelden gebruiken hun bestaande lichtprofiel.
+Het voorstel en de meetgegevens staan in docs/zonlichtproef.md en
+docs/benchmarks/2026-12-04-zonlicht/README.md. Beoordeel eerst de beeldkwaliteit
+en de kosten bij een bewegende zon. De globale ambientterm bereikt ook binnenruimten.
+Volledige camera-relatieve terreinprojectie blijft een zelfstandige mijlpaal.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de

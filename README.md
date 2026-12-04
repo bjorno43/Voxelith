@@ -50,6 +50,14 @@ De camera kijkt bij de eerste start naar een rood blok in de scheidingsmuur. Er 
 
 Deze bediening geldt ook op Alpine en Vertical. `--point-shadows` start met één schaduwlamp, zes vlakken van 256 × 256 en verder het gewone lichtbudget. Met `--shadow-size 128` of `512` kies je de resolutie per vlak. De titel meldt onvolledige schaduwdekking tijdens streaming. [Bouwtest, streaminggrens en kosten](docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md)
 
+### Zonlichtproef met dag-nachtcyclus
+
+```powershell
+dotnet run -c Release -- --sun-demo hut --hour 8 --day-seconds 120 --cascades 2 --sun-size 512 --sun-distance 128 --ao on
+```
+
+Druk **P** om de tijd vast te zetten en **V** om binnen te kijken. Met **B** open en sluit je het raamluik. **H** wisselt de zonneschaduw, **L** de oorspronkelijke renderer. **[ / ]** verzetten de klok een uur, **Z / X** draaien de zon en **− / =** wijzigen de snelheid. Vlieg met **WASD**, **E / Q** en **Shift** en kijk met de pijltjes. Met links verwijder je een voxel en met rechts plaats je er een. **F** koppelt de puntlamp aan de camera of laat haar op haar laatste positie staan. **Esc** sluit de proef. Gebruik `alpine` op de plaats van `hut` voor de bergroute. De edits in deze proef gelden voor de lopende sessie. [Ontwerp](docs/zonlichtproef.md) · [Beelden en metingen](docs/benchmarks/2026-12-04-zonlicht/README.md)
+
 ### Afzonderlijke puntlichtdemo
 
 De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.

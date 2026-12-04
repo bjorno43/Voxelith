@@ -44,6 +44,9 @@ internal sealed unsafe partial class VulkanRenderer
             lightPipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
                 lightFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader, palette + "#define POINT_LIGHTS 1\n"),
                 overlay: false);
+        if (sunImage.Handle != 0)
+            sunDepth = CreateGraphicsPipeline(colorFormat, sunDepthCode ??= CompileShader("sun-depth.vert.glsl",
+                ShaderKind.VertexShader, ao == null ? "" : "#define PACKED_AO 1\n"), null, false);
         if (lighting?.Tiles is { } tiles)
             tilePipeline = CreateGraphicsPipeline(colorFormat, vertexCode,
                 tileFragment ??= CompileShader("terrain.frag.glsl", ShaderKind.FragmentShader,
@@ -226,6 +229,13 @@ internal sealed unsafe partial class VulkanRenderer
         if (ao != null && filename is ("terrain.vert.glsl" or "terrain-batched.vert.glsl" or "terrain.frag.glsl"))
             shader = shader.Insert(shader.IndexOf('\n') + 1,
                 "#define VOXEL_AO_STRENGTH 1\n#define VOXEL_AO_FADE 1\n#define VOXEL_AO_RANGE 1\n");
+        if (filename == "terrain.frag.glsl" && lighting?.SunStudy is { } sun && palette?.Contains("#define POINT_LIGHTS") == true)
+        {
+            using var streamSun = typeof(VulkanRenderer).Assembly.GetManifestResourceStream("Voxelith.Shaders.sun-light.glsl")!;
+            using var sunSource = new StreamReader(streamSun);
+            palette += $"#define SUN_STUDY 1\n#define SUN_COUNT {sun.Cascades.Length}\n";
+            shader = shader.Replace("/* SUN_LIGHT */", sunSource.ReadToEnd(), StringComparison.Ordinal);
+        }
         if (palette != null)
             shader = shader.Replace("/* MATERIAL_PALETTE */", palette, StringComparison.Ordinal);
         if (lighting?.Shadows != null && filename is "terrain.frag.glsl" or "shadow-depth.vert.glsl")

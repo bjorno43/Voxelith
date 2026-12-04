@@ -12,6 +12,8 @@ try { ao = VoxelAo.Parse(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--sun-demo" or "--sun-study", ..]) return SunExperiment.Run(args, ao);
+if (args is ["--sun-smoke"]) return SunQuality.Contracts();
 if (args is ["--cluster-capture" or "--cluster-replay" or "--cluster-route", ..])
     return ClusterExperiment.Run(args, ao);
 if (args is ["--cluster-light-smoke"]) return ClusterLightChecks.Run();

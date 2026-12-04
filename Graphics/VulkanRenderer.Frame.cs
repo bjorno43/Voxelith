@@ -253,6 +253,7 @@ internal sealed unsafe partial class VulkanRenderer
             phases.OverlayPrepare.End(phase);
         }
         if (lighting != null) UploadLights();
+        if (lighting is { Enabled: true, SunStudy: { } daylight }) PrepareSun(daylight);
         long uploadEnd = timed ? Stopwatch.GetTimestamp() : 0;
 
         uint imageIndex = 0;
@@ -347,7 +348,7 @@ internal sealed unsafe partial class VulkanRenderer
         Check(vk.BeginCommandBuffer(commandBuffer, &begin), "Begin frame commands");
         if (timed && timestampQueries.Handle != 0)
         {
-            vk.CmdResetQueryPool(commandBuffer, timestampQueries, 0, lighting?.Shadows == null ? 4u : 6u);
+            vk.CmdResetQueryPool(commandBuffer, timestampQueries, 0, TimestampCount);
             vk.CmdWriteTimestamp(commandBuffer, PipelineStageFlags.TopOfPipeBit, timestampQueries, 0);
         }
         RecordArenaTransfer(timed, ref phases);
@@ -364,6 +365,7 @@ internal sealed unsafe partial class VulkanRenderer
                 terrainCpu = Stopwatch.GetElapsedTime(prepareStart).TotalMilliseconds;
         }
         if (shadowImage.Handle != 0 && lighting?.Shadows is { } shadows) RecordShadows(shadows, timed);
+        if (sunImage.Handle != 0 && lighting!.Enabled) RecordSun(lighting.SunStudy!, timed);
         Transition(images[imageIndex], ImageAspectFlags.ColorBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
             PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.ColorAttachmentOutputBit, 0, AccessFlags.ColorAttachmentWriteBit);
         Transition(depthImage, ImageAspectFlags.DepthBit, ImageLayout.Undefined, ImageLayout.DepthStencilAttachmentOptimal,
@@ -377,7 +379,7 @@ internal sealed unsafe partial class VulkanRenderer
             ImageLayout = ImageLayout.ColorAttachmentOptimal,
             LoadOp = AttachmentLoadOp.Clear,
             StoreOp = AttachmentStoreOp.Store,
-            ClearValue = new ClearValue { Color = new ClearColorValue(.30f, .54f, .77f, 1f) }
+            ClearValue = new ClearValue { Color = lighting is { Enabled: true, SunStudy: { } sky } ? new ClearColorValue(sky.Sky.X, sky.Sky.Y, sky.Sky.Z, 1f) : new ClearColorValue(.30f, .54f, .77f, 1f) }
         };
         var depth = new RenderingAttachmentInfo
         {
@@ -589,6 +591,8 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void DestroySwapchain()
     {
+        if (sunDepth.Handle != 0) vk.DestroyPipeline(device, sunDepth, null);
+        sunDepth = default;
         DestroyShadowPipelines();
         if (tilePipeline.Handle != 0) vk.DestroyPipeline(device, tilePipeline, null);
         tilePipeline = default;
