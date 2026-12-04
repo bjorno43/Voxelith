@@ -41,7 +41,7 @@ internal sealed unsafe partial class VulkanRenderer
             rows[written++] = new(new(d.Top, tint), new(d.Side, tint), new(d.Bottom, tint));
         }
         if (textured) CreateTextures(properties.Limits);
-        DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[5];
+        DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[7];
         bindings[0] = new(0, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
         bindings[1] = new(1, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
         bindings[2] = new(2, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
@@ -59,6 +59,20 @@ internal sealed unsafe partial class VulkanRenderer
             bindings[bindingCount++] = new(3, DescriptorType.UniformBuffer, 1, ShaderStageFlags.FragmentBit);
             bindings[bindingCount++] = new(4, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
             storageCount++;
+            if (lighting.Tiles is { } grid)
+            {
+                ulong maskBytes = (ulong)grid.Masks.Length * sizeof(uint);
+                ulong recordBytes = (ulong)PointLights.Capacity * (ulong)sizeof(GpuPointLight);
+                if (properties.Limits.MaxPerStageDescriptorStorageBuffers < storageCount + 2 ||
+                    properties.Limits.MaxDescriptorSetStorageBuffers < storageCount + 2 ||
+                    Math.Max(maskBytes, recordBytes) > properties.Limits.MaxStorageBufferRange)
+                    throw new NotSupportedException("Tile light SSBO limits exceeded.");
+                tileRecords = CreateMappedBuffer(recordBytes, BufferUsageFlags.StorageBufferBit, checkBudget: true);
+                tileMasks = CreateMappedBuffer(maskBytes, BufferUsageFlags.StorageBufferBit, checkBudget: true);
+                bindings[bindingCount++] = new(5, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
+                bindings[bindingCount++] = new(6, DescriptorType.StorageBuffer, 1, ShaderStageFlags.FragmentBit);
+                storageCount += 2;
+            }
         }
         var layoutInfo = new DescriptorSetLayoutCreateInfo { SType = StructureType.DescriptorSetLayoutCreateInfo,
             BindingCount = bindingCount, PBindings = bindings };
@@ -92,6 +106,17 @@ internal sealed unsafe partial class VulkanRenderer
             write.PBufferInfo = &emission;
             vk.UpdateDescriptorSets(device, 1, &write, 0, null);
         }
+        if (lighting?.Tiles != null)
+        {
+            var records = new DescriptorBufferInfo(tileRecords.Buffer, 0, tileRecords.Bytes);
+            write.DstBinding = 5;
+            write.PBufferInfo = &records;
+            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+            var masks = new DescriptorBufferInfo(tileMasks.Buffer, 0, tileMasks.Bytes);
+            write.DstBinding = 6;
+            write.PBufferInfo = &masks;
+            vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+        }
         if (textured)
         {
             var image = new DescriptorImageInfo(albedoSampler, albedoView, ImageLayout.ShaderReadOnlyOptimal);
@@ -111,6 +136,8 @@ internal sealed unsafe partial class VulkanRenderer
     {
         if (materialPool.Handle != 0) vk.DestroyDescriptorPool(device, materialPool, null);
         if (materialSetLayout.Handle != 0) vk.DestroyDescriptorSetLayout(device, materialSetLayout, null);
+        DestroyMappedBuffer(tileMasks);
+        DestroyMappedBuffer(tileRecords);
         DestroyMappedBuffer(lightBuffer);
         DestroyMappedBuffer(emissionTable);
         DestroyTextures();

@@ -12,6 +12,20 @@ try { ao = VoxelAo.Parse(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 try { TextureOptions.Configure(ref args); }
 catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
+if (args is ["--tile-light-smoke"]) return TileLightChecks.Run();
+if (args is ["--tile-light-route", "settlement" or "alpine" or "vertical", "1080" or "1420", var lamps,
+    "global" or "tile16" or "tile32", var cap, "timing" or "quality" or "quality-cpu" or "verify" or "cpu", var directory, .. var tileExtra] &&
+    int.TryParse(lamps, out int registered) && registered is 1 or 128 or 512 && int.TryParse(cap, out int limit) && limit is 8 or 32 or 64 &&
+    tileExtra is [] or ["large" or "overlap" or "sparse"])
+{
+    var (w, h) = args[2] == "1080" ? (1920, 1080) : (3440, 1420);
+    var tiles = args[4] == "global" ? null : new TileLightGrid(w, h, args[4] == "tile16" ? 16 : 32, limit);
+    bool probe = args[6] is "quality" or "quality-cpu";
+    if (probe && (ao != null || tiles == null || args[1] != "settlement") || tileExtra is ["large"] && registered != 1) return 2;
+    int factor = probe ? (w == 1920 ? 4 : 5) : 1;
+    return OpenLightRoute.Run(args[1], w / factor, h / factor, registered, limit,
+        args[6] == "timing" ? "stable" : args[6], directory, ao, tiles, extended: true, fixture: tileExtra.FirstOrDefault() ?? "mixed");
+}
 if (args is ["--open-light-route", "settlement" or "alpine" or "vertical", var resolution, var countArg, var budgetArg,
     "reference" or "raw" or "stable" or "verify" or "quality", var lightOutput] &&
     int.TryParse(countArg, out int sourceCount) && sourceCount is 128 or 512 &&

@@ -11,6 +11,9 @@ internal sealed class PointLightFrame(PointLights lights)
     internal const int BufferBytes = 32 + MaxSelected * 32;
     private readonly (float Score, int Id, GpuPointLight Light)[] best = new (float, int, GpuPointLight)[MaxSelected];
     private readonly HashSet<int> retained = new(MaxSelected);
+    internal TileLightGrid? Tiles { get; init; }
+    internal bool UseTiles { get; set; }
+    internal void BuildTiles() => Tiles!.Build(lights);
     internal bool Stabilize { get; init; }
     internal int SelectedId(int index) => best[index].Id;
     internal void ResetSelection() => retained.Clear();
@@ -19,7 +22,9 @@ internal sealed class PointLightFrame(PointLights lights)
     {
         var origin = new Cell((int)MathF.Floor(eye.X), (int)MathF.Floor(eye.Y), (int)MathF.Floor(eye.Z));
         var fraction = eye - origin.Position;
-        SetView(origin, fraction, Matrix4x4.CreateLookAt(fraction, fraction + direction, Vector3.UnitY) * projection);
+        var view = Matrix4x4.CreateLookAt(fraction, fraction + direction, Vector3.UnitY);
+        SetView(origin, fraction, view * projection);
+        Tiles?.SetView(origin, fraction, view, projection);
     }
 
     internal bool Enabled { get; set; } = true;

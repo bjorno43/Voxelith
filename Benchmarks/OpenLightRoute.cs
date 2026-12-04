@@ -11,18 +11,20 @@ namespace Voxelith.Benchmarks;
 
 internal static class OpenLightRoute
 {
-    internal static int Run(string world, int width, int height, int count, int budget, string mode, string output, VoxelAo? ao)
+    internal static int Run(string world, int width, int height, int count, int budget, string mode, string output, VoxelAo? ao, TileLightGrid? tiles = null, bool extended = false, string fixture = "mixed")
     {
-        bool quality = mode == "quality", reference = mode == "reference";
+        bool quality = mode is "quality" or "quality-cpu", reference = mode == "reference";
         Directory.CreateDirectory(output);
         ISectionGenerator generator = world == "settlement" ? new TorchVillage() : DemoWorlds.Generators.CreateSections(new(1337, world, 1));
         var terrain = new Terrain(generator, sessionMaterials: DemoMaterials.Registry);
-        var settings = new VolumeLodSettings(world == "settlement" ? 256 : 2048, world == "settlement" ? 128 : 512, VolumeLodStreamer.JobLimit) { Ao = ao };
+        var settings = new VolumeLodSettings(!extended && world == "settlement" ? 256 : 2048, !extended && world == "settlement" ? 128 : 512, VolumeLodStreamer.JobLimit) { Ao = ao };
         var registry = new PointLights();
-        var sources = OpenLightScene.Sources(generator, count);
+        var sources = OpenLightScene.Sources(generator, count, scatteredOnly: fixture == "sparse");
+        if (fixture != "mixed")
+            sources = TileLightChecks.Fixture(sources, fixture);
         foreach (var source in sources) registry.Add(source);
-        var frame = new PointLightFrame(registry) { Limit = budget, Ambient = .18f, Stabilize = mode is "stable" or "verify" };
-        var audit = quality ? new OpenLightQuality(registry, sources, output) : null;
+        var frame = new PointLightFrame(registry) { Tiles = tiles, UseTiles = tiles != null, Limit = quality ? 32 : budget, Ambient = .18f, Stabilize = mode is "stable" or "verify" };
+        var audit = quality ? new OpenLightQuality(registry, sources, output) { TileAudit = tiles == null ? null : new(tiles, sources.Length) } : null;
         var options = WindowOptions.DefaultVulkan;
         options.IsVisible = options.VSync = false;
         options.WindowBorder = WindowBorder.Hidden;
@@ -41,6 +43,11 @@ internal static class OpenLightRoute
         var selection = new List<double>();
         var candidates = new List<int>();
         var selected = new List<int>();
+        long[] histogram = tiles == null ? [] : new long[PointLights.Capacity + 1];
+        var rejected = new List<(int Tiles, int Pairs)>();
+        long drops = 0, overflow = 0, uploadBytes = 0;
+        int overflowFrames = 0, maxUpload = 0;
+        double buildMs = 0, uploadMs = 0;
         int step = 0, warm = 0, isolate = 0, changingId = 0, isolatedUploads = 0, flightUploads = 0;
         long initialBytes = 0, isolatedJobs = 0, last = 0, initialJobs = 0, initialRevision = 0, initialOccupancy = 0;
         ulong peakArena = 0;
@@ -50,7 +57,7 @@ internal static class OpenLightRoute
         window.Load += () =>
         {
             renderer = new(window, DemoMaterials.Registry, terrain.WorldHeight, TerrainDemo.CreateCrosshair(), measure: true,
-                terrainMode: mode == "verify" ? TerrainRenderMode.Verify : TerrainRenderMode.Gpu,
+                terrainMode: mode switch { "verify" => TerrainRenderMode.Verify, "cpu" or "quality-cpu" => TerrainRenderMode.Cpu, _ => TerrainRenderMode.Gpu },
                 defaultTextures: true, lighting: reference ? null : frame, voxelAo: ao, enableColorProbe: quality, enableDepthProbe: quality);
             renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
         };
@@ -120,8 +127,23 @@ internal static class OpenLightRoute
             {
                 if (quality) audit!.Measure(step, g, frame, eye, direction, projection, view, lod.DrawList);
                 else last = begin;
+                if (extended)
+                {
+                    if (tiles != null)
+                    {
+                        for (int n = 0; n <= tiles.Count; n++) histogram[n] += tiles.Counts[n];
+                        rejected.Add((tiles.Overflow, tiles.Dropped));
+                        drops += tiles.Dropped;
+                        overflow += tiles.Overflow;
+                        if (tiles.Overflow > 0) overflowFrames++;
+                        buildMs += tiles.BuildMs;
+                    }
+                    uploadMs += tiles == null ? Math.Max(0, g.LightUploadMs - g.LightSelectionMs) : g.LightUploadMs;
+                    uploadBytes += g.LightUploadBytes;
+                    maxUpload = Math.Max(maxUpload, g.LightUploadBytes);
+                }
                 selection.Add(g.LightSelectionMs);
-                candidates.Add(reference ? 0 : frame.Relevant);
+                candidates.Add(reference ? 0 : tiles?.Count ?? frame.Relevant);
                 selected.Add(g.SelectedLights);
                 flightUploads += timing.UploadedMeshes;
                 step++;
@@ -148,6 +170,11 @@ internal static class OpenLightRoute
                     writer.Write(level); writer.Write(x); writer.Write(y); writer.Write(z);
                 }
             string drawHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(keys.ToArray()));
+            object? tileResult = extended ? new { Size = tiles?.Size, Budget = budget, fixture, TileFrames = step,
+                CpuArrayBytes = tiles?.CpuArrayBytes, Rejected = rejected.Select(r => new { r.Tiles, r.Pairs }),
+                Columns = tiles?.Columns, Rows = tiles?.Rows, g.TileGpuBytes, MeanBuildMs = buildMs / steps, MeanUploadMs = uploadMs / steps,
+                MeanUploadBytes = uploadBytes / (double)steps, maxUpload, drops, overflow, overflowFrames,
+                Histogram = histogram[..(Array.FindLastIndex(histogram, n => n != 0) + 1)], Quality = audit?.TileAudit?.Poses } : null;
             var result = new { world, width, height, count, budget, mode, Ao = ao != null, g.DeviceName, g.DriverInfo,
                 settings.HorizontalDistance, settings.VerticalDistance, Planner = settings.Planner.ToString(), settings.LocalPublication,
                 Culling = g.TerrainMode.ToString(), g.TextureMetrics, g.LightBufferBytes, g.EmissionBytes,
@@ -155,7 +182,7 @@ internal static class OpenLightRoute
                 InitialMeshBytes = initialBytes, StationaryGpuMs = stationaryGpu.Average(), FinalDrawKeys = drawHash, IsolatedMeshJobs = isolatedJobs, IsolatedMeshUploads = isolatedUploads, EditRevisionDelta = terrain.EditRevision - initialRevision,
                 OccupancyRevisionDelta = terrain.OccupancyRevision - initialOccupancy, FlightUploads = flightUploads,
                 RouteMeshJobs = lod.MeshJobs - initialJobs, FinalMeshBytes = lod.ActiveMeshBytes, peakArena, lod.PeakActiveMeshBytes,
-                lod.BudgetFallbacks, lod.AoFallbacks, g.VerifiedCandidates, timings, Quality = audit?.Results };
+                lod.BudgetFallbacks, lod.AoFallbacks, g.VerifiedCandidates, timings, TileExperiment = tileResult, Quality = audit?.Results };
             File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(result));
             complete = true;
             window.Close();

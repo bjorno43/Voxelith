@@ -37,18 +37,37 @@ layout(std140, set=0, binding=3) uniform LightFrame {
 } lightFrame;
 layout(std430, set=0, binding=4) readonly buffer Emission { vec4 value[]; } emissionTable;
 
+#ifdef TILE_SIZE
+layout(std430, set=0, binding=5) readonly buffer TileRecords { PointLight records[]; };
+layout(std430, set=0, binding=6) readonly buffer TileLists { uint masks[]; };
+#endif
+
 vec3 directLight(vec3 normal) {
     vec3 surface = vec3(chunkOrigin - lightFrame.originCount.xyz) + localPosition;
     vec3 sum = vec3(0);
+#ifdef TILE_SIZE
+    ivec2 tile = ivec2(gl_FragCoord.xy * lightFrame.environment.zw) / TILE_SIZE;
+    int words = min(lightFrame.originCount.w, 128);
+    int base = (tile.y * int(lightFrame.environment.y) + tile.x) * words;
+    for (int w = 0; w < words; ++w) {
+        uint bits = masks[base + w];
+        while (bits != 0u) {
+            PointLight light = records[w * 32 + findLSB(bits)];
+            bits &= bits - 1u;
+#else
     int count = min(lightFrame.originCount.w, 64);
     for (int i = 0; i < count; ++i) {
         PointLight light = lightFrame.sources[i];
+#endif
         vec3 delta = light.positionInvRange2.xyz - surface;
         float d2 = dot(delta, delta);
         float window = max(0.0, 1.0 - d2 * light.positionInvRange2.w);
         float cosine = max(0.0, dot(delta, normal)) * inversesqrt(max(d2, 1e-8));
         sum += light.radiance.rgb * (cosine * window * window / (1.0 + d2));
     }
+#ifdef TILE_SIZE
+    }
+#endif
     return sum;
 }
 #endif

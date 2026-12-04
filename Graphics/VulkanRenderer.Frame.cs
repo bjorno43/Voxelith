@@ -397,7 +397,7 @@ internal sealed unsafe partial class VulkanRenderer
             PDepthAttachment = &depth
         };
         vk.CmdBeginRendering(commandBuffer, &rendering);
-        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, lighting?.Enabled == true ? lightPipeline : pipeline);
+        vk.CmdBindPipeline(commandBuffer, PipelineBindPoint.Graphics, lighting?.Enabled == true ? (lighting.UseTiles ? tilePipeline : lightPipeline) : pipeline);
         var table = materialSet;
         vk.CmdBindDescriptorSets(commandBuffer, PipelineBindPoint.Graphics, layout, 0, 1, &table, 0, null);
         var viewport = new Viewport(0, 0, extent.Width, extent.Height, 0, 1);
@@ -585,6 +585,8 @@ internal sealed unsafe partial class VulkanRenderer
 
     private void DestroySwapchain()
     {
+        if (tilePipeline.Handle != 0) vk.DestroyPipeline(device, tilePipeline, null);
+        tilePipeline = default;
         if (lightPipeline.Handle != 0) vk.DestroyPipeline(device, lightPipeline, null);
         lightPipeline = default;
         if (pipeline.Handle != 0)

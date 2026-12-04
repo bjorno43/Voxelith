@@ -1,0 +1,15 @@
+# Ontwerpvoorstel voor tiled forward lighting
+
+De nederzettingsvlucht in checkpoint `cb3db96` verloor met budget 32 ongeveer 80% van het directe licht bij 512 bronnen. De proef kent elke schermtegel een eigen lichtlijst toe. Het doel is de bijdrage van lokale lampen op zichtbare ontvangers te bewaren en de bestaande fragmentkosten meetbaar te houden.
+
+1. Projecteer de invloedssfeer van iedere actieve bron camera-relatief. Bepaal de uiterste horizontale en verticale kijkhoek van de bol met raaklijnen. Een asprojectie die het oog omsluit krijgt de volledige as. Verwerp uitsluitend bollen volledig buiten het dieptebereik of het scherm. Bij doorsnijding van het nabije vlak mag de rechthoek conservatief te groot zijn.
+2. Sorteer alle geprojecteerde records op de bestaande basisscore en stabiele runtime-ID. Bouw per kolom en rij een bitset van overlappende rechthoeken. Het snijpunt geeft de kandidaten voor één tegel. De CPU materialiseert de uiteindelijke bitsets per tegel vóór upload. Ook een laag gerangschikte lamp kan de enige bron in een verre tegel zijn.
+3. Vergelijk 16 en 32 pixels per zijde. De cap geldt per tegel. Bij overflow winnen de hoogste scores binnen die tegel. Tel te volle tegels en alle geweigerde bron-tegelparen. Rapporteer ook de zichtbare bijdrage van geweigerde bronnen. Het register begrenst de lichtrecords tot 4.096. De proef begrenst het rooster tot 32.768 tegels en de evaluaties tot 64 per fragment.
+4. Houd kleur, intensiteit, afstand, vlaknormaal, AO en emissie gelijk aan de bestaande shader. De CPU vult persistente Vulkan-buffers na de framefence. Dezelfde vertices en drawlijst dienen voor de referentie en de proef. Een toekomstig schaduwbudget kan uit de zichtbare bronnen een eigen selectie maken.
+5. Herhaal de kwaliteitsroute op werkelijke tegelformaten met de bestaande diepte- en kleurprobes. Vergelijk met de som over alle lampen, ook bij kleine bewegingen tussen tegels. Meet de GPU op de volledige resoluties. De beslissing over compute of diepteclusters volgt uit de gemeten selectie-, upload- en fragmentkosten.
+
+## Keuze na de proef
+
+32-pixeltegels bieden op deze GPU vrijwel dezelfde beeldkwaliteit als 16-pixeltegels, met ongeveer een kwart van de maskercapaciteit. Het interactieve profiel blijft de globale lijst met 32 bronnen. Voor dun verspreide bronnen werken de CPU-tegels goed. Bij 512 lampen met overlappende bereiken telde de dichte ultrawide vlucht op elke tegel meer dan 32 kandidaten. Ook een compute-implementatie van dezelfde tweedimensionale regel zou die bronnen tegen elkaar laten concurreren.
+
+Een gerichte volgende proef kan dezelfde posities en bereiken in een klein aantal diepteschijven projecteren. Toets eerst offline hoeveel bijdrage en temporele stabiliteit dit bij gelijk tegelbudget oplevert. De CPU-opbouw en de resulterende fragmentkosten zijn apart meetbaar. Bij sterke overlap op dezelfde diepte blijft de prioriteit binnen een volle lijst bepalend. Bron-ID's uit de selectie kunnen later dienen als kandidaten voor lichtocclusie, met een onafhankelijk budget voor schaduwwerpers. [Resultaten en beperkingen](benchmarks/2026-12-04-tiled-forward/README.md)

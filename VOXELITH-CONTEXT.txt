@@ -148,6 +148,19 @@ in docs/benchmarks/2026-12-02-wereldlichten/README.md. Volledige
 camera-relatieve terreinprojectie staat apart op de roadmap. Bij ±2^25
 gaf de oude hal geen bruikbare terreindiepte meer.
 
+De geïntegreerde puntlichten in cb3db96 zijn technisch en handmatig geaccepteerd.
+De CPU-proef met tiled forward lighting is bereikbaar via --tile-light-route.
+De interactieve renderer gebruikt de globale lijst (standaard 32). In de
+nederzetting op 1080p behielden 32-pixeltegels met cap 32 bij 128 bronnen
+96,4% van het gemeten directe licht (globaal 50,1%). Bij 512 bronnen was dat
+22,8% (globaal 19,7%). Een lager bereik en grotere onderlinge afstand leverden
+op dezelfde route met 512 lampen 100% en gemiddeld 6,8 evaluaties per zichtbaar
+terreinmonster. Op ultrawide was Vertical sneller met tegels, Alpine trager.
+Vervolgkeuze: eerst dieptebewuste selectie offline tegen dezelfde ontvangers
+toetsen. Het toekomstige schaduwbudget krijgt een zelfstandige selectie.
+Ontwerp: docs/tiled-forward.md. Metingen, beelden en reproduceerbare commando's:
+docs/benchmarks/2026-12-04-tiled-forward/README.md.
+
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare
 voxelwerelden op .NET 10, Silk.NET en Vulkan 1.3. De RTX 2070 SUPER is de
 referentiekaart. Het uiteindelijke spelconcept ligt open. Crafting, inventory,

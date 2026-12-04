@@ -9,7 +9,10 @@ internal sealed unsafe partial class VulkanRenderer
 {
     private readonly PointLightFrame? lighting;
     private MappedBuffer lightBuffer, emissionTable;
-    private Pipeline lightPipeline;
+    private MappedBuffer tileRecords, tileMasks;
+    private Pipeline lightPipeline, tilePipeline;
+    private byte[]? tileFragment;
+    internal ulong TileGpuBytes => tileRecords.Bytes + tileMasks.Bytes;
     private byte[]? lightFragment;
     internal int SelectedLights { get; private set; }
     internal int LightUploadBytes { get; private set; }
@@ -26,6 +29,21 @@ internal sealed unsafe partial class VulkanRenderer
         if (!lighting!.Enabled) return;
         long start = measure ? Stopwatch.GetTimestamp() : 0;
         var ptr = (byte*)lightBuffer.Address;
+        if (lighting.UseTiles && lighting.Tiles is { } grid)
+        {
+            lighting.BuildTiles();
+            LightSelectionMs = grid.ProjectMs;
+            long copy = Stopwatch.GetTimestamp();
+            grid.Records.AsSpan(0, grid.Count).CopyTo(new Span<GpuPointLight>((void*)tileRecords.Address, grid.Count));
+            grid.Masks.AsSpan(0, grid.MaskWords).CopyTo(new Span<uint>((void*)tileMasks.Address, grid.MaskWords));
+            *(Cell*)ptr = lighting.Origin;
+            *(int*)(ptr + 12) = grid.Words;
+            *(Vector4*)(ptr + 16) = new(lighting.Ambient, grid.Columns, grid.Width / (float)extent.Width, grid.Height / (float)extent.Height);
+            SelectedLights = grid.Count;
+            LightUploadBytes = 32 + grid.Count * sizeof(GpuPointLight) + grid.MaskWords * sizeof(uint);
+            LightUploadMs = Stopwatch.GetElapsedTime(copy).TotalMilliseconds;
+            return;
+        }
         SelectedLights = lighting.Select(new Span<GpuPointLight>(ptr + 32, PointLightFrame.MaxSelected));
         if (measure) LightSelectionMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         *(Cell*)ptr = lighting.Origin;

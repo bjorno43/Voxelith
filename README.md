@@ -34,6 +34,8 @@ De wereld begint met één warme lamp vijf voxels voor de startcamera. **L** wis
 
 Omgevingslicht staat in dit profiel op 0,18. Met `--ao on` beïnvloedt AO alleen die component. Een materiaalcatalogus kan optioneel `"emission": [0.8, 0.18, 0.025]` opgeven als lineaire RGB voor de eigen gloed van een oppervlak. Een apart geregistreerd puntlicht kan de omgeving verlichten. Ook een massieve muur werpt hierbij nog geen schaduw. [Open-terreinproef en kosten op Alpine en Vertical](docs/benchmarks/2026-12-02-wereldlichten/README.md)
 
+De technische proef met ruimtelijke lichtselectie vergelijkt 16- en 32-pixeltegels met de globale lijst op dezelfde vluchten. De benchmark is afzonderlijk startbaar. [Beeldvergelijking, kosten en reproductie](docs/benchmarks/2026-12-04-tiled-forward/README.md)
+
 ### Afzonderlijke puntlichtdemo
 
 De lichtproef opent een stenen hal met een warme fakkel, een emissief blok en overlappende blauwe en groene lichten. De scène gebruikt de volumetrische renderer en draait zonder save.

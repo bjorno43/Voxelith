@@ -23,7 +23,7 @@ internal sealed class TorchVillage : ISectionGenerator
 
 internal static class OpenLightScene
 {
-    internal static PointLight[] Sources(ISectionGenerator generator, int count)
+    internal static PointLight[] Sources(ISectionGenerator generator, int count, bool scatteredOnly = false)
     {
         var random = new Random(7331);
         Span<byte> column = stackalloc byte[352];
@@ -32,8 +32,9 @@ internal static class OpenLightScene
         {
             // Alternating coverage of the streets and dense groups at eight gathering places.
             int cluster = (i / 2) % 8;
-            float x = i % 2 == 0 ? random.Next(-96, 97) : (cluster % 4 - 1.5f) * 23 + random.Next(-8, 9);
-            float z = i % 2 == 0 ? random.Next(-108, 61) : (cluster / 4) * 43 - 33 + random.Next(-8, 9);
+            bool scattered = scatteredOnly || i % 2 == 0;
+            float x = scattered ? random.Next(-96, 97) : (cluster % 4 - 1.5f) * 23 + random.Next(-8, 9);
+            float z = scattered ? random.Next(-108, 61) : (cluster / 4) * 43 - 33 + random.Next(-8, 9);
             var line = column[..Math.Min(generator.Bounds.MaxYExclusive, column.Length)];
             generator.SampleVerticalLine((int)x, (int)z, 0, 1, line);
             int top = line.Length - 1;
