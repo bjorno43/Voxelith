@@ -54,7 +54,7 @@ internal static class SunQuality
     private static void CheckWorldClockOptions()
     {
         string[] defaults = ["--sun"];
-        if (WorldDaylight.Parse(ref defaults) is not { Filter: SunShadowFilter.Pcf2, Size: 1024, Cascades: 2, Distance: 128 })
+        if (WorldDaylight.Parse(ref defaults) is not { Filter: SunShadowFilter.Voxel, Size: 1024, Cascades: 2, Distance: 128 })
             throw new InvalidDataException("Unexpected interactive sun shadow profile.");
         string[] options = ["--sun", "--sun-filter", "pcf3", "--hour", "-1", "--day-seconds", "60", "--time-rate", "2", "--time-paused",
             "--cascades", "4", "--sun-size", "1024", "--sun-distance", "256", "--world", "example"];

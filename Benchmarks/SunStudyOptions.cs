@@ -36,16 +36,18 @@ internal sealed record SunStudyOptions(bool Play, bool Hut, int Count, int Side,
         else
         {
             if (args is not [_, _, "1080" or "1420" or "probe", var profile, var pixels, var radius, var folder, var route] ||
-                route is not ("timing" or "combo" or "quality" or "verify" or "temporal" or "temporal-lit") || !int.TryParse(pixels, out side) || !int.TryParse(radius, out distance)) return null;
+                route is not ("timing" or "combo" or "quality" or "verify" or "temporal" or "temporal-lit" or "wave" or "wave-late") || !int.TryParse(pixels, out side) || !int.TryParse(radius, out distance)) return null;
             reference = profile == "reference";
             if (profile is "direct" or "reference") count = 0;
             else if (!int.TryParse(profile, out count)) return null;
             (width, height) = args[2] switch { "1080" => (1920, 1080), "1420" => (3440, 1420), _ => (640, 360) };
-            quality = route is "quality" or "temporal" or "temporal-lit";
-            if (quality && (count == 0 || route != "temporal-lit" && args[2] != "probe")) return null;
+            bool wave = route is "wave" or "wave-late";
+            if (wave && (args[1] != "alpine" || args[2] != "1420" || count != 2 || distance != 128)) return null;
+            quality = wave || route is "quality" or "temporal" or "temporal-lit";
+            if (quality && (count == 0 || !wave && route != "temporal-lit" && args[2] != "probe")) return null;
             if (route is "temporal" or "temporal-lit" && (count != 2 || distance != 128 || args[1] == "hut")) return null;
             verify = quality || route == "verify";
-            combo = route is "combo" or "verify" or "temporal-lit";
+            combo = wave || route is "combo" or "verify" or "temporal-lit";
             output = folder;
         }
         if (count is < 0 or > 4 || side is not (256 or 512 or 1024) || distance is < 32 or > 256) return null;

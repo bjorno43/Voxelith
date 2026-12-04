@@ -47,7 +47,8 @@ internal static class SunTemporal
         }
     }
 
-    private static Receiver[] Unproject(Matrix4x4 view, Vector3 eye, float[] z, int w, int h, bool flat)
+    private static Receiver[] Unproject(Matrix4x4 view, Vector3 eye, float[] z, int w, int h, bool flat, double hour,
+        (int X, int Y, int Width, int Height, int Stride) area)
     {
         Matrix4x4.Invert(view, out var inv);
         Vector3 Position(int i)
@@ -56,9 +57,9 @@ internal static class SunTemporal
             return new Vector3(p.X, p.Y, p.Z) / p.W;
         }
         var result = new List<Receiver>();
-        int stride = Math.Max(7, w / 92);
-        for (int y = 3; y < h - 2; y += stride)
-            for (int x = 3; x < w - 2; x += stride)
+        var light = SolarDay.At(hour).Sun.TowardSource;
+        for (int y = area.Y; y < area.Y + area.Height; y += area.Stride)
+            for (int x = area.X; x < area.X + area.Width; x += area.Stride)
             {
                 int i = y * w + x;
                 if (Math.Max(z[i], Math.Max(z[i + 1], z[i + w])) >= 1) continue;
@@ -70,7 +71,7 @@ internal static class SunTemporal
                 var a = Vector3.Abs(n);
                 if (!(Math.Max(a.X, Math.Max(a.Y, a.Z)) > .9998f)) continue;
                 n = a.X > .99f ? Math.Sign(n.X) * Vector3.UnitX : a.Y > .99f ? Math.Sign(n.Y) * Vector3.UnitY : Math.Sign(n.Z) * Vector3.UnitZ;
-                if (Vector3.Dot(n, SolarDay.At(8).Sun.TowardSource) < .12f || flat && n != Vector3.UnitY) continue;
+                if (Vector3.Dot(n, light) < .12f || flat && n != Vector3.UnitY) continue;
                 if (n.X != 0) p.X = MathF.Round(p.X); else if (n.Y != 0) p.Y = MathF.Round(p.Y); else p.Z = MathF.Round(p.Z);
                 result.Add(new(i, p, n, r < 57.6f ? 0 : r < 64 ? 1 : 2));
             }
@@ -79,7 +80,7 @@ internal static class SunTemporal
     }
 
     internal static void Measure(Terrain terrain, VolumeLodStreamer lod, VulkanRenderer g, PointLightFrame lighting,
-        Matrix4x4 view, Vector3 eye, int w, int h, string output, string scene)
+        Matrix4x4 view, Vector3 eye, int w, int h, string output, string scene, string route)
     {
         var sun = lighting.Sun!;
         void Draw()
@@ -89,9 +90,18 @@ internal static class SunTemporal
         }
         g.ProbeNextFrameDepth();
         Draw();
-        var receivers = Unproject(view, eye, g.ReadFrameDepth(), w, h, scene == "flat");
+        double startHour = route == "wave-late" ? 15 : 8;
+        var depth = g.ReadFrameDepth();
+        var primary = Unproject(view, eye, depth, w, h, scene == "flat", startHour, (3, 3, w - 5, h - 5, Math.Max(7, w / 92)));
+        var receivers = primary;
+        if (route is "wave" or "wave-late")
+        {
+            var cliff = Unproject(view, eye, depth, w, h, false, startHour, SunWavePatches.Cliff);
+            var grass = Unproject(view, eye, depth, w, h, false, startHour, SunWavePatches.Grass);
+            receivers = [.. primary, .. cliff, .. grass];
+        }
         // A fixed on-screen receiver that actually samples each cascade. Flat only exercises the near one.
-        Receiver Marker(int band) => receivers.Where(r => r.Band == band).DefaultIfEmpty(receivers[0])
+        Receiver Marker(int band) => primary.Where(r => r.Band == band).DefaultIfEmpty(primary[0])
             .MinBy(r => Math.Abs(r.Pixel % w - w / 2) + Math.Abs(r.Pixel / w - h / 2));
         Receiver[] markers = [Marker(0), Marker(2)];
         var grids = new Dictionary<SectionCoord, VolumeGrid?>();
@@ -107,7 +117,7 @@ internal static class SunTemporal
         using var projections = new StreamWriter(Path.Combine(output, "projection.csv"));
         projections.WriteLine("phase,frame,hour,cascade,Rx,Ry,Rz,Ux,Uy,Uz,Lx,Ly,Lz,snappedX,snappedY,front,half,depth,probeX,probeY,probeZ,probeBand,probeU,probeV,updates,hits");
         // Preserve a small native-resolution crop of the moving edge for A/B playback.
-        const int cropWidth = 384, cropHeight = 216;
+        var crop = SunWavePatches.Cliff;
         using var clip = !sun.ProbeVisibility && w == 3440
             ? File.Create(Path.Combine(output, "edge-384x216.rgba")) : null;
         var report = new List<object>();
@@ -115,9 +125,10 @@ internal static class SunTemporal
         foreach (var (phase, rate, frames) in segments)
         {
             sun.Cast = phase != "off";
-            var tracks = new Track[receivers.Length];
+            var tracks = new Track[primary.Length];
+            var patches = new SunWavePatches(receivers.Skip(primary.Length).Select(r => r.Pixel).ToArray(), frames, w);
             Series[] bands = [new(), new(), new()];
-            var clock = new WorldTime { Hours = 8, DaySeconds = 120, Rate = rate, Paused = rate == 0 };
+            var clock = new WorldTime { Hours = startHour, DaySeconds = 120, Rate = rate, Paused = rate == 0 };
             for (int j = 0; j < frames; j++)
             {
                 if (j > 0) clock.Advance(1.0 / 60);
@@ -136,8 +147,8 @@ internal static class SunTemporal
                     if (g.SelectedLights != 32 || lighting.Shadows?.ActiveId is null or 0)
                         throw new InvalidDataException("Combined shading lost point lights.");
                     if (clip != null)
-                        for (int y = 350; y < 350 + cropHeight; y++)
-                            clip.Write(rgba.AsSpan(4 * (y * w + 1190), 4 * cropWidth));
+                        for (int y = crop.Y; y < crop.Y + crop.Height; y++)
+                            clip.Write(rgba.AsSpan(4 * (y * w + crop.X), 4 * crop.Width));
                     if (j is 0 or 60 or 120)
                         TextureDrawStudy.WritePreview(Path.Combine(output, $"lit-{j}.ppm"), rgba, w, h);
                     sun.Cast = false;
@@ -158,11 +169,15 @@ internal static class SunTemporal
                 {
                     var r = receivers[k];
                     var s = bands[r.Band];
-                    ref var t = ref tracks[k];
                     var dir = sun.Light.TowardSource;
                     float length = Math.Max(1, (terrain.Bounds.MaxYExclusive + 2 - r.P.Y) / dir.Y);
                     var hit = ShadowOracle.Walk(r.P, r.N, r.P + r.N * .002f + dir * length, default, 1400, lookup).Hit;
-                    if (hit is ShadowOracle.Hit.Unknown or ShadowOracle.Hit.Exhausted) { s.Unknown++; t.End(s); continue; }
+                    if (hit is ShadowOracle.Hit.Unknown or ShadowOracle.Hit.Exhausted)
+                    {
+                        if (k >= primary.Length) patches.Exclude(k - primary.Length);
+                        else { s.Unknown++; tracks[k].End(s); }
+                        continue;
+                    }
                     bool lit = hit == ShadowOracle.Hit.Clear;
                     int state = lit ? 1 : 2;
                     int at = 4 * r.Pixel;
@@ -174,6 +189,12 @@ internal static class SunTemporal
                         double Loss(int c) => linear[unshadowed[at + c]] - linear[rgba[at + c]];
                         value = 1 - (.2126 * Loss(0) + .7152 * Loss(1) + .0722 * Loss(2));
                     }
+                    if (k >= primary.Length)
+                    {
+                        patches.Record(k - primary.Length, j, lit, value);
+                        continue;
+                    }
+                    ref var t = ref tracks[k];
                     if (phase == "off" && value != 1 || scene == "flat" && (!lit || value < .999))
                         throw new InvalidDataException($"Unexpected shadow on control {scene}/{phase}, receiver {r.P}, {value}, {hit}.");
                     s.Frames++;
@@ -209,6 +230,7 @@ internal static class SunTemporal
             {
                 phase,
                 rate,
+                patches = patches.Results(),
                 frames,
                 receiversWithSwitches = switches.Length,
                 switchedP95 = switches.Length == 0 ? 0 : switches[(int)Math.Ceiling(.95 * switches.Length) - 1],
@@ -221,10 +243,11 @@ internal static class SunTemporal
             scene,
             w,
             h,
+            startHour,
             diagnosticVisibility = sun.ProbeVisibility,
             sun.Side,
             filter = sun.Filter.ToString(),
-            receiverCounts = Enumerable.Range(0, 3).Select(i => receivers.Count(r => r.Band == i)),
+            receiverCounts = Enumerable.Range(0, 3).Select(i => primary.Count(r => r.Band == i)),
             report
         }));
     }

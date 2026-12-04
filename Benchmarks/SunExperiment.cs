@@ -25,7 +25,7 @@ internal static class SunExperiment
         }
         if (SunStudyOptions.Parse(args) is not { } config) return Usage();
         var (play, hut, count, side, distance, width, height, quality, verify, combo, reference, output, clock) = config;
-        bool temporal = args[^1] is "temporal" or "temporal-lit";
+        bool temporal = args[^1] is "temporal" or "temporal-lit" or "wave" or "wave-late";
         var materials = LightGallery.Materials();
         ISectionGenerator generator = hut ? new SolarHut(checked((byte)materials.HandleOf("demo:ember")), interactiveWindow: play) :
             DemoWorlds.Generators.CreateSections(new(1337, args[1], 1));
@@ -153,7 +153,7 @@ internal static class SunExperiment
             if (temporal)
             {
                 if (!settled) throw new InvalidDataException("Temporal scene changed after warmup.");
-                SunTemporal.Measure(terrain, lod, g, frame, view, eye, width, height, output!, args[1]);
+                SunTemporal.Measure(terrain, lod, g, frame, view, eye, width, height, output!, args[1], args[^1]);
                 if (lod.MeshJobs != baselineJobs || terrain.EditRevision != baselineRevision)
                     throw new InvalidDataException("Temporal capture changed the terrain.");
                 complete = true;
@@ -330,8 +330,8 @@ internal static class SunExperiment
     private static int Usage()
     {
         Console.Error.WriteLine("--sun-demo hut|alpine [--hour H] [--day-seconds N] [--cascades 0..4] [--sun-size 256|512|1024] [--sun-distance 32..256]");
-        Console.Error.WriteLine("--sun-study hut|alpine 1080|1420|probe reference|direct|1|2|3|4 256|512|1024 32..256 <directory> timing|combo|quality|verify [--sun-filter nearest|pcf2|pcf3]");
-        Console.Error.WriteLine("--sun-study alpine|flat probe 2 512|1024 128 <directory> temporal | --sun-study alpine 1420 2 512|1024 128 <directory> temporal-lit");
+        Console.Error.WriteLine("--sun-study hut|alpine 1080|1420|probe reference|direct|1|2|3|4 256|512|1024 32..256 <directory> timing|combo|quality|verify [--sun-filter nearest|pcf2|pcf3|voxel]");
+        Console.Error.WriteLine("--sun-study alpine|flat probe 2 512|1024 128 <directory> temporal | --sun-study alpine 1420 2 512|1024 128 <directory> temporal-lit|wave|wave-late");
         return 2;
     }
 }

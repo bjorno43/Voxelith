@@ -4,7 +4,8 @@ using Voxelith.World;
 
 namespace Voxelith.Graphics;
 
-internal enum SunShadowFilter { Nearest, Pcf2, Pcf3 }
+// Numeric values select the SUN_FILTER branch in the terrain fragment shader.
+internal enum SunShadowFilter { Nearest = 0, Pcf2 = 1, Pcf3 = 2, Voxel = 3 }
 
 // Camera-centred orthographic cascades over the published volumetric cut.
 internal sealed class SunShadowMaps
@@ -105,7 +106,8 @@ internal sealed class SunShadowMaps
         "nearest" => SunShadowFilter.Nearest,
         "pcf2" => SunShadowFilter.Pcf2,
         "pcf3" => SunShadowFilter.Pcf3,
-        _ => throw new ArgumentException("Expected --sun-filter nearest|pcf2|pcf3.")
+        "voxel" => SunShadowFilter.Voxel,
+        _ => throw new ArgumentException("Expected --sun-filter nearest|pcf2|pcf3|voxel.")
     };
     internal DirectionalLight Light;
     internal Vector3 Sky;

@@ -205,12 +205,17 @@ en −/= wijzigen het tempo. L toont de oorspronkelijke renderer. De klok en
 lampen worden bij openen opnieuw ingesteld. De bestaande v1/v2/v3-savecontracten
 beheren werelddata en edits. Gebruik --cascades 0 voor alleen richtingslicht.
 Tijdens de handmatige test van 025c2f5 meldde Bjorn golvende randen op Alpine.
-De vaste-cameraproef reproduceert temporele rasteraliasing. De interactieve zon
-gebruikt nu 2 × 1024² D32 over 128 voxels, gewogen 2 × 2 PCF en 8 MiB atlas.
+De vaste-cameraproef reproduceerde temporele rasteraliasing. Checkpoint 1f43194
+gebruikte 2 × 1024² D32 over 128 voxels, gewogen 2 × 2 PCF en 8 MiB atlas.
 De proef en oude benchmarkroutes gebruiken hun oorspronkelijke ongefilterde
 profiel. --sun-filter nearest --sun-size 512 herstelt dit in een gewone wereld.
-De nieuwe handmatige acceptatie staat open. Metingen en startcommando staan in
-docs/benchmarks/2026-12-04-zonschaduwranden/README.md.
+Bjorn testte 1f43194 op Alpine. Het PCF2-profiel gaf nog zichtbare hittegolven.
+Het interactieve standaardprofiel heet nu --sun-filter voxel. Het controleert
+bij schaduwranden of de straal naar de zon door een gereconstrueerde voxel gaat.
+De atlas blijft 2 × 1024², 8 MiB en 128 voxels ver. Bij meer dan een voxel per
+schaduwtexel gebruikt die cascade PCF2. De handmatige acceptatie van het nieuwe
+profiel staat open. De twee vergelijkingsroutes en de bediening staan in
+docs/benchmarks/2026-12-04-zonschaduw-voxelranden/README.md.
 De globale ambientterm bereikt ook binnenruimten. De beelden, metingen en
 acceptatieroute staan in docs/benchmarks/2026-12-04-wereldzon/README.md.
 Volledige camera-relatieve terreinprojectie blijft een zelfstandige mijlpaal.

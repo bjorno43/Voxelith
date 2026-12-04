@@ -12,7 +12,7 @@ internal sealed class WorldDaylight
     internal int Cascades { get; private set; } = 2;
     internal int Size { get; private set; } = 1024;
     internal int Distance { get; private set; } = 128;
-    internal SunShadowFilter Filter { get; private set; } = SunShadowFilter.Pcf2;
+    internal SunShadowFilter Filter { get; private set; } = SunShadowFilter.Voxel;
     private float azimuth;
 
     internal static WorldDaylight? Parse(ref string[] args)

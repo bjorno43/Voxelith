@@ -1,6 +1,6 @@
 # Bewegende zonneschaduwen op Alpine · 4 december 2026
 
-Bjorn zag tijdens de acceptatie van `025c2f5` golven over individuele voxelranden terwijl de grote schaduw de zon correct volgde. Op een stilstaande, volledig geladen Alpine-scène reproduceert de oorspronkelijke shader dit gedrag. Het interactieve profiel gebruikt nu **twee D32-kaarten van 1024², gewogen 2 × 2 PCF en 128 voxels schaduwafstand**. De atlas groeit van 2 naar 8 MiB. De handmatige herbeoordeling door Bjorn staat open.
+Bjorn zag tijdens de acceptatie van `025c2f5` golven over individuele voxelranden terwijl de grote schaduw de zon correct volgde. Op een stilstaande, volledig geladen Alpine-scène reproduceert de oorspronkelijke shader dit gedrag. Het interactieve profiel gebruikt nu **twee D32-kaarten van 1024², gewogen 2 × 2 PCF en 128 voxels schaduwafstand**. De atlas groeit van 2 naar 8 MiB. Bjorn heeft dit profiel in checkpoint `1f43194` op Alpine getest. De golven waren zwakker, maar het terrein zag er bij bewegende zon nog uit alsof het door hitte vervormde. De handmatige acceptatie van dit profiel is niet geslaagd. [Vervolgmeting van samenhangende golven en voxelranden](../2026-12-04-zonschaduw-voxelranden/README.md)
 
 [Bewegende vergelijking op ware pixelschaal, links 512² nearest en rechts 1024² PCF2](alpine-rand.mp4) · [Temporele resultaten per cascadegebied](kwaliteit.csv) · [Helderheid in het uiteindelijke ultrawidebeeld](ultrawide.csv) · [Raam en contactschaduwen](raam.csv)
 

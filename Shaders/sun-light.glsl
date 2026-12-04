@@ -15,6 +15,35 @@ float solarTap(int i, int side, ivec2 at, vec2 center, float receiver, float dep
     float separation = (receiver-stored)*depthScale + dot(vec2(t)-center,slope);
     return stored >= 1.0 || separation <= .003 ? 1.0 : 0.0;
 }
+#if SUN_FILTER == 1 || SUN_FILTER == 3
+float solarPcf2(int i, int side, vec2 center, float receiver, float depthScale, vec2 slope) {
+    ivec2 base = ivec2(floor(center));
+    vec2 f = fract(center);
+    float a = solarTap(i,side,base,center,receiver,depthScale,slope);
+    float b = solarTap(i,side,base+ivec2(1,0),center,receiver,depthScale,slope);
+    float c = solarTap(i,side,base+ivec2(0,1),center,receiver,depthScale,slope);
+    float d = solarTap(i,side,base+ivec2(1,1),center,receiver,depthScale,slope);
+    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+}
+#endif
+#if SUN_FILTER == 3
+// A depth tap identifies a unit of published voxel terrain seen from the sun.
+// Resolve a mixed footprint against the receiver ray rather than the rotating
+// texel grid. Unit cells also partition homogeneous coarse voxel solids.
+bool solarVoxelHit(vec3 hit, vec3 origin, vec3 light) {
+    // All published terrain faces lie on integer planes. A tiny inset resolves
+    // rounding of the light-facing surface on either side of the integer.
+    vec3 center = floor(hit - sign(light) * .0005) + .5;
+    vec3 delta = origin - center;
+    // Separating axes for a forward ray and an axis-aligned box. The first
+    // test rejects slabs behind the origin, the cross products test its
+    // projected silhouette without division (also valid for axis-parallel rays).
+    if (any(greaterThan(abs(delta) * step(vec3(0), delta*light), vec3(.5)))) return false;
+    vec3 extent = .5 * (abs(light.yzx) + abs(light.zxy));
+    return all(lessThanEqual(abs(cross(delta,light)),extent));
+}
+
+#endif
 float solarSample(int i, vec4 p, vec3 n) {
     SolarMap m = sun.maps[i];
     int side = textureSize(solarAtlas,0).y;
@@ -25,14 +54,35 @@ float solarSample(int i, vec4 p, vec3 n) {
     vec2 slope = m.settings.y * vec2(dot(n,normalize(m.x.xyz)),dot(n,normalize(m.y.xyz)));
 #if SUN_FILTER == 0
     return solarTap(i,side,ivec2(floor(grid)),center,receiver,depthScale,slope);
+#elif SUN_FILTER == 3
+    // A unit blocker can fall entirely between widely spaced samples. Keep
+    // the established filtered depth result on these under-resolved cascades.
+    if (m.settings.y > 1.0) return solarPcf2(i,side,center,receiver,depthScale,slope);
+    // First examine the four bilinear taps. Only ambiguous footprints need
+    // the remaining five neighbours to find the unit on an adjacent face.
+    const ivec2 offsets[9] = ivec2[9](
+        ivec2(0,0), ivec2(1,0), ivec2(0,1), ivec2(1,1),
+        ivec2(-1,0), ivec2(0,-1), ivec2(-1,1), ivec2(1,-1), ivec2(-1,-1));
+    ivec2 nearest = ivec2(floor(grid));
+    ivec2 towardOther = 1 - 2*(nearest - ivec2(floor(center)));
+    vec3 right = normalize(m.x.xyz) * m.settings.y;
+    vec3 up = normalize(m.y.xyz) * m.settings.y;
+    vec3 L = sun.direction.xyz;
+    vec3 origin = p.xyz + n * .002;
+    int solid = 0;
+    for (int j=0; j<9; j++) {
+        if (j==4 && (solid==0 || solid==4)) return solid==0 ? 1.0 : 0.0;
+        ivec2 at = clamp(nearest + offsets[j]*towardOther, ivec2(0), ivec2(side-1));
+        float d = texelFetch(solarAtlas, at + ivec2(i*side,0), 0).r;
+        vec2 shift = vec2(at)-center;
+        if (d>=1.0 || (receiver-d)*depthScale + dot(shift,slope) <= .003) continue;
+        solid++;
+        vec3 hit = p.xyz + right*shift.x + up*shift.y + L*((receiver-d)*m.settings.z);
+        if (solarVoxelHit(hit,origin,L)) return 0.0;
+    }
+    return 1.0;
 #elif SUN_FILTER == 1
-    ivec2 base = ivec2(floor(center));
-    vec2 f = fract(center);
-    float a = solarTap(i,side,base,center,receiver,depthScale,slope);
-    float b = solarTap(i,side,base+ivec2(1,0),center,receiver,depthScale,slope);
-    float c = solarTap(i,side,base+ivec2(0,1),center,receiver,depthScale,slope);
-    float d = solarTap(i,side,base+ivec2(1,1),center,receiver,depthScale,slope);
-    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+    return solarPcf2(i,side,center,receiver,depthScale,slope);
 #else
     // Separable quadratic B-spline, continuous as the central texel advances.
     ivec2 base = ivec2(floor(grid));

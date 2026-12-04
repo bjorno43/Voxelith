@@ -20,11 +20,11 @@ def table(path, rows):
         writer.writerows(rows)
 
 
-def timing(root, paired=False):
+def timing(root, paired=False, profiles=PROFILES):
     assert os.environ.get("VOXELITH_VULKAN_VALIDATION") != "1"
     rows = []
     geometry = None
-    order = list(enumerate((PROFILES, list(reversed(PROFILES))), 1))
+    order = list(enumerate((profiles, list(reversed(profiles))), 1))
     if paired:
         pair = [(512, "nearest"), (1024, "pcf2")]
         order = [(0, pair[:1]), (1, pair), (2, list(reversed(pair)))]
