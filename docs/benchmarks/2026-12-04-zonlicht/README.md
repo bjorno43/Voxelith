@@ -1,6 +1,6 @@
 # Zonlicht en dag-nachtcyclus · 4 december 2026
 
-**Voor de visuele beoordeling adviseren we twee kaarten van 512 × 512 over 128 voxels.** De hut liet bij een open luik op 56 van 57 vooraf bepaalde vloerposities directe ochtendzon door. Bij een gesloten luik bleven alle 25.102 gecontroleerde binnenoppervlakken in de directe schaduw. Op Alpine voegde dit profiel bij een bewegende middagzon op ultrawide 0,68 ms GPU-tijd toe aan richtingslicht zonder schaduw. De proef is bereikbaar via `--sun-demo`. Opname in de normale wereldrenderer is een afzonderlijke beslissing. [Technisch ontwerp](../../zonlichtproef.md)
+**Voor de visuele beoordeling adviseren we twee kaarten van 512 × 512 over 128 voxels.** De hut liet bij een open luik op 56 van 57 vooraf bepaalde vloerposities directe ochtendzon door. Bij een gesloten luik bleven alle 25.102 gecontroleerde binnenoppervlakken in de directe schaduw. Op Alpine voegde dit profiel bij een bewegende middagzon op ultrawide 0,68 ms GPU-tijd toe aan richtingslicht zonder schaduw. De proef is bereikbaar via `--sun-demo`. Bjorn heeft de technische resultaten en zijn handmatige playtest van de zonlichtproef in checkpoint `87e9c24` geaccepteerd. De latere luikcorrectie voor de bediening staat in `b242bba`. [Technisch ontwerp](../../zonlichtproef.md)
 
 ![Hut met bomen en hoog obstakel bij dageraad, middag, avond en middernacht, van linksboven naar rechtsonder](dagcyclus.png)
 

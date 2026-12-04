@@ -4,8 +4,8 @@ using Voxelith.World;
 
 namespace Voxelith.Graphics;
 
-// Camera-centred orthographic cascades for the separate daylight study.
-internal sealed class SunStudyFrame
+// Camera-centred orthographic cascades over the published volumetric cut.
+internal sealed class SunShadowMaps
 {
     internal const int MaxCasters = 2048;
     internal readonly record struct Projection(Vector3 Right, Vector3 Up, Vector3 Light,
@@ -87,13 +87,19 @@ internal sealed class SunStudyFrame
         }
     }
     private readonly VolumeLodStreamer lod;
-    internal readonly Cascade[] Cascades;
+    internal Cascade[] Cascades { get; private set; }
+    internal string? DeviceError { get; private set; }
+    internal void DisableMaps(string reason)
+    {
+        DeviceError = reason;
+        Cascades = [];
+    }
     internal readonly int Side;
     internal DirectionalLight Light;
     internal Vector3 Sky;
     internal bool Cast = true;
     internal int Updates, Hits, Overflows, Candidates;
-    internal SunStudyFrame(VolumeLodStreamer lod, int count, int side, int distance)
+    internal SunShadowMaps(VolumeLodStreamer lod, int count, int side, int distance)
     {
         if (count is < 0 or > 4 || side is not (256 or 512 or 1024) || distance is < 32 or > 256)
             throw new ArgumentOutOfRangeException(nameof(count));

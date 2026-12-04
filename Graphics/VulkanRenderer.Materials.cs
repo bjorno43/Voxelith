@@ -79,17 +79,26 @@ internal sealed unsafe partial class VulkanRenderer
                 storageCount += 2;
             }
         }
-        if (lighting?.SunStudy is { } sun)
+        if (lighting?.Sun is { } sun)
         {
-            if (lighting.Tiles != null || !SharedTerrain) throw new NotSupportedException("Sun study requires the volumetric global-light path.");
+            if (lighting.Tiles != null || !SharedTerrain) throw new NotSupportedException("Sunlight requires the volumetric global-light path.");
             sunUniform = CreateMappedBuffer(SunUniformBytes, BufferUsageFlags.UniformBufferBit);
             bindings[bindingCount++] = new(6, DescriptorType.UniformBuffer, 1, ShaderStageFlags.FragmentBit);
             if (sun.Cascades.Length > 0)
             {
-                CreateSampledDepthAtlas((uint)(sun.Side * sun.Cascades.Length), (uint)sun.Side, properties.Limits,
-                    (textured ? 2u : 1u) + (lighting.Shadows == null ? 0u : 1u),
-                    ref sunImage, ref sunMemory, ref sunView, ref sunSampler, out SunAtlasBytes);
-                bindings[bindingCount++] = new(7, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
+                try
+                {
+                    CreateSampledDepthAtlas((uint)(sun.Side * sun.Cascades.Length), (uint)sun.Side, properties.Limits,
+                        (textured ? 2u : 1u) + (lighting.Shadows == null ? 0u : 1u),
+                        ref sunImage, ref sunMemory, ref sunView, ref sunSampler, out SunAtlasBytes);
+                    bindings[bindingCount++] = new(7, DescriptorType.CombinedImageSampler, 1, ShaderStageFlags.FragmentBit);
+                }
+                catch (Exception ex) when (ex is NotSupportedException or GpuMemoryUnavailableException)
+                {
+                    DestroySunAtlas();
+                    sun.DisableMaps(ex.Message);
+                    Console.Error.WriteLine($"{ex.Message} Using direct sunlight.");
+                }
             }
         }
         var layoutInfo = new DescriptorSetLayoutCreateInfo { SType = StructureType.DescriptorSetLayoutCreateInfo,
@@ -101,7 +110,7 @@ internal sealed unsafe partial class VulkanRenderer
         uint samplers = (textured ? 1u : 0u) + (lighting?.Shadows == null ? 0u : 1u);
         if (sunImage.Handle != 0) samplers++;
         if (samplers != 0) sizes[sizeCount++] = new(DescriptorType.CombinedImageSampler, samplers);
-        if (lighting != null) sizes[sizeCount++] = new(DescriptorType.UniformBuffer, lighting.SunStudy == null ? 1u : 2u);
+        if (lighting != null) sizes[sizeCount++] = new(DescriptorType.UniformBuffer, lighting.Sun == null ? 1u : 2u);
         var pool = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo,
             MaxSets = 1, PoolSizeCount = sizeCount, PPoolSizes = sizes };
         Check(vk.CreateDescriptorPool(device, &pool, null, out materialPool), "Create material pool");
@@ -126,7 +135,7 @@ internal sealed unsafe partial class VulkanRenderer
             write.PBufferInfo = &emission;
             vk.UpdateDescriptorSets(device, 1, &write, 0, null);
         }
-        if (lighting?.SunStudy != null)
+        if (lighting?.Sun != null)
         {
             var uniform = new DescriptorBufferInfo(sunUniform.Buffer, 0, SunUniformBytes);
             var solarWrite = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = materialSet,
@@ -172,7 +181,8 @@ internal sealed unsafe partial class VulkanRenderer
     {
         if (materialPool.Handle != 0) vk.DestroyDescriptorPool(device, materialPool, null);
         if (materialSetLayout.Handle != 0) vk.DestroyDescriptorSetLayout(device, materialSetLayout, null);
-        DestroySunResources();
+        DestroySunAtlas();
+        DestroyMappedBuffer(sunUniform);
         DestroyShadowAtlas();
         DestroyMappedBuffer(tileMasks);
         DestroyMappedBuffer(tileRecords);

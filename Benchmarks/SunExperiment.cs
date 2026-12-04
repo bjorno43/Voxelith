@@ -25,10 +25,10 @@ internal static class SunExperiment
         sections.SetRadii(3, 3);
         VulkanRenderer? renderer = null;
         var lod = new VolumeLodStreamer(terrain, (k, v) => renderer!.SetVolumeMesh(k, v), settings, (k, v) => renderer!.SetAoMesh(k, v));
-        var sun = new SunStudyFrame(lod, count, side, distance);
+        var sun = new SunShadowMaps(lod, count, side, distance);
         var registry = new PointLights();
         var pointMaps = combo ? new PointShadowMaps(lod, terrain.Bounds, registry, 256) : null;
-        var frame = new PointLightFrame(registry) { SunStudy = reference ? null : sun, Shadows = pointMaps, Limit = 32 };
+        var frame = new PointLightFrame(registry) { Sun = reference ? null : sun, Shadows = pointMaps, Limit = 32 };
         var target = hut ? new Vector3(1, 4, 0) : new Vector3(28, ShadowScene.Top(generator, 28, 53) + 1, 53);
         var home = hut ? target + new Vector3(21, 14, 24) : new Vector3(42, 76, 79);
         if (play && hut) home = SolarHut.OutsideEye;

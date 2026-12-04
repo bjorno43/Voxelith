@@ -44,6 +44,7 @@ if (args is ["--open-light-route", "settlement" or "alpine" or "vertical", var r
 }
 if (args is ["--shadow-build-smoke", var buildOutput]) return TerrainDemo.ShadowBuildSmoke(buildOutput, ao);
 if (args is ["--shadow-boundary", "128" or "256" or "512", var edgeOutput]) return ShadowBoundary.Run(int.Parse(args[1]), edgeOutput);
+if (args is ["--world-sun-route", .. var sunRoute]) return TerrainDemo.WorldSunRoute(sunRoute, ao);
 if (args is ["--world-shadow-route", .. var worldShadowArgs]) return WorldShadowRoute.Run(worldShadowArgs, ao);
 if (args is ["--point-shadow-smoke"]) return ShadowOracle.Smoke();
 if (args is ["--point-shadow-study", .. var shadowOptions]) return PointShadowStudy.Run(shadowOptions, ao);
@@ -169,6 +170,9 @@ if (plannerArgument >= 0)
     };
     args = [.. args[..plannerArgument], .. args[(plannerArgument + 2)..]];
 }
+WorldDaylight? daylight;
+try { daylight = WorldDaylight.Parse(ref args); }
+catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return 2; }
 bool shadowStart = args.Contains("--point-shadows");
 if (shadowStart) args = args.Where(a => a != "--point-shadows").ToArray();
 bool explicitShadowSize = args.Contains("--shadow-size");
@@ -182,7 +186,7 @@ bool lightStart = shadowStart || args.Contains("--point-lights");
 if (lightStart) args = args.Where(a => a != "--point-lights").ToArray();
 bool explicitLightBudget = args.Contains("--light-budget");
 if (!TakeOption(ref args, "--light-budget", 1, PointLightFrame.MaxSelected, 32, out int lightBudget)) return 2;
-if ((ao != null || (lightStart || explicitLightBudget || explicitShadowSize) && !args.Contains("--volume-lod3")) && !args.Contains("--volume-lod6"))
+if ((ao != null || (daylight != null || lightStart || explicitLightBudget || explicitShadowSize) && !args.Contains("--volume-lod3")) && !args.Contains("--volume-lod6"))
     args = [.. args, "--volume-lod6"];
 int volumeOptIn = Array.IndexOf(args, "--volume-lod6");
 bool shortVolumeReference = args.Contains("--volume-lod3");
@@ -226,7 +230,7 @@ if (volumeOptIn >= 0)
         return 2;
     volumeSettings = new VolumeLodSettings(horizontal, vertical, jobs, localPublication, asyncPlanning, planner) { Ao = ao };
 }
-if ((lightStart || explicitLightBudget || explicitShadowSize) && args.Any(a => a.StartsWith("--") &&
+if ((daylight != null || lightStart || explicitLightBudget || explicitShadowSize) && args.Any(a => a.StartsWith("--") &&
     a is not ("--world" or "--generator" or "--materials" or "--place-material" or "--streaming-stage")))
 {
     Console.Error.WriteLine("Light options require an interactive volumetric world.");
@@ -368,6 +372,7 @@ if (!interactive && !smoke && !streamSmoke && !benchmark && !streamBenchmark && 
     Console.Error.WriteLine("Voxel AO: --volume-lod6 --ao on|off [--ao-radius 16..96] [--ao-strength 0..1] [--ao-masks 0..4096]. F8 toggles shading.");
     Console.Error.WriteLine("Terrain textures: --textures on|off [--anisotropy 1..16] [--texture-dir <root>].");
     Console.Error.WriteLine("Alpine vertical flight: --alpine-altitude-flight <output.csv> [--textures on|off].");
+    Console.Error.WriteLine("Volumetric daylight: --sun [--hour H] [--day-seconds 1..86400] [--time-rate 0..64] [--time-paused] [--cascades 0..4] [--sun-size 256|512|1024] [--sun-distance 32..256].");
     Console.Error.WriteLine("World lights: --point-lights [--light-budget 1..64]. L toggles the volumetric lighting pipeline.");
     Console.Error.WriteLine("Volumetric point shadows: --point-shadows [--shadow-size 128|256|512]. H toggles, J picks last torch, K picks camera lamp.");
     Console.Error.WriteLine("Construction fixture: --world saves/shadow-room.json --generator shadow-room --point-shadows.");
@@ -481,7 +486,7 @@ using var demo = new TerrainDemo(window, seed, smoke, streamSmoke,
     benchmark ? new BenchmarkRun(seed, benchmarkOutput) : null, streamBenchmark ? new StreamingBenchmark(seed) : null,
     session, lodBenchmark ? new LodBenchmark(seed) : null, terrainMode, detailRadius,
     profilerBenchmarkMode != null ? new ProfilerBenchmark(profilerBenchmarkMode, profilerPacing, studyArgument >= 0 || alpineBenchmark, stage, alpineBenchmark) : null,
-    stage, sectionStreaming ? verticalRadius : null, volumeSettings, placement, lightStart, lightBudget, shadowStart, shadowSize);
+    stage, sectionStreaming ? verticalRadius : null, volumeSettings, placement, lightStart, lightBudget, shadowStart, shadowSize, daylight: daylight);
 VulkanWindow.Run(window);
 if (session != null && !session.Flush())
     return 1;

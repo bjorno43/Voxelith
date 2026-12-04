@@ -14,6 +14,8 @@ internal sealed partial class TerrainDemo : IDisposable
 {
     private readonly IWindow window;
     private WorldDemoLights? worldLights;
+    private readonly WorldDaylight? daylight;
+    private readonly bool measureWorld;
     private readonly bool lightStart, shadowStart, enableColorProbe;
     private readonly int lightBudget, shadowSize;
     private readonly bool smoke;
@@ -69,8 +71,11 @@ internal sealed partial class TerrainDemo : IDisposable
         StreamingBenchmark? streamBenchmark, WorldSession? session, LodBenchmark? lodBenchmark,
         TerrainRenderMode terrainMode, int initialDetailRadius, ProfilerBenchmark? profilerBenchmark, StreamingStage streamingStage,
         int? initialVerticalRadius = null, VolumeLodSettings? volumeSettings = null, uint placement = DemoMaterials.Stone,
-        bool lightStart = false, int lightBudget = 32, bool shadowStart = false, int shadowSize = PointShadowMaps.DefaultResolution, bool enableColorProbe = false)
+        bool lightStart = false, int lightBudget = 32, bool shadowStart = false, int shadowSize = PointShadowMaps.DefaultResolution,
+        bool enableColorProbe = false, WorldDaylight? daylight = null, bool measureWorld = false)
     {
+        this.daylight = daylight;
+        this.measureWorld = measureWorld;
         this.placement = placement;
         this.lightStart = lightStart;
         this.lightBudget = lightBudget;
@@ -184,10 +189,10 @@ internal sealed partial class TerrainDemo : IDisposable
             {
                 bool room = session.Definition.GeneratorId == DemoWorlds.ShadowRoom;
                 worldLights = new(room ? new(-4.5f, 6.5f, 1.5f) : position + 5 * Forward, lightStart, lightBudget,
-                    volumeLod, terrain.Bounds, shadowSize, shadowStart, room ? .055f : .18f);
+                    volumeLod, terrain.Bounds, shadowSize, shadowStart, room ? .055f : .18f, daylight);
             }
         }
-        renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), benchmark != null || streamBenchmark != null || lodBenchmark != null,
+        renderer = new VulkanRenderer(window, session?.Materials ?? DemoMaterials.Registry, terrain?.WorldHeight ?? LayeredTerrain.ReferenceHeight, CreateCrosshair(), measureWorld || benchmark != null || streamBenchmark != null || lodBenchmark != null,
             terrainMode, interactivePresentation: session != null || profilerBenchmark != null,
             enableProfiler: session != null || smoke || profilerBenchmark != null, defaultTextures: session != null, voxelAo: volumeSettings?.Ao, lighting: worldLights?.Frame,
             enableColorProbe: enableColorProbe);
@@ -271,6 +276,7 @@ internal sealed partial class TerrainDemo : IDisposable
         }
 
         session?.Update();
+        if (daylight != null) daylight.Update(worldLights!.Frame, delta);
         if (profilerCapture?.Complete == true)
             FinishProfilerCapture();
         if (window.FramebufferSize.X > 0 && window.FramebufferSize.Y > 0)
@@ -299,8 +305,11 @@ internal sealed partial class TerrainDemo : IDisposable
             position += Vector3.Normalize(movement) * speed * (float)Math.Min(delta, .05);
     }
 
-    private void Render(double delta)
+    private void Render(double delta) => Render(delta, out _);
+
+    private void Render(double delta, out DrawTiming timing)
     {
+        timing = default;
         if (profilerBenchmark != null)
         {
             if (profilerBenchmark.Draw(terrain!, streamer!, lod!, renderer!))
@@ -370,7 +379,7 @@ internal sealed partial class TerrainDemo : IDisposable
         worldLights?.FollowCamera(position);
         double sceneCpu = profile ? Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds + batch.Workload.Ms : 0;
         settingsMenu?.Update(settings.VSync, settingsSaveError, renderer!.UncappedPresentAvailable);
-        if (!renderer!.Draw(viewProjection, out var timing, volumeLod?.DrawList ?? sections?.DrawList ?? lod?.DrawList,
+        if (!renderer!.Draw(viewProjection, out timing, volumeLod?.DrawList ?? sections?.DrawList ?? lod?.DrawList,
                 settingsMenu?.Canvas ?? activeProfiler?.Canvas, profile, ref phases) || terrain == null)
             return;
 
@@ -417,6 +426,7 @@ internal sealed partial class TerrainDemo : IDisposable
                 controls += $" | Detail {width}x{width} (F6/F7)";
                 if (sections != null)
                     controls += $" | Y {sections.VerticalRadius * 2 + 1} (F9/F10)";
+                if (daylight != null) controls = daylight.Status(worldLights!.Frame) + " | " + controls;
                 if (worldLights != null) controls += worldLights.Frame.Enabled ? $" | L lights {renderer!.SelectedLights}/{worldLights.Frame.Limit} | H {worldLights.ShadowStatus}" : " | L lights off";
                 controls += " | F2 settings | F3 profiler";
                 if (volumeSettings?.Ao != null)
@@ -548,6 +558,7 @@ internal sealed partial class TerrainDemo : IDisposable
                 ToggleVSync();
             return;
         }
+        if (daylight?.Handle(key, worldLights!.Frame) == true) return;
         if (worldLights?.Handle(key, position, Forward) == true) return;
         if (key == Key.F2 && session != null)
         {

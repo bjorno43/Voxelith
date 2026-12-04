@@ -192,15 +192,21 @@ De bouwtest, de vergelijking met het schaduwvrije pad op Alpine en Vertical en
 de beeldmetingen staan in docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md.
 Bjorn heeft de technische resultaten en zijn handmatige playtest van 98f4549 op 4 december 2026 geaccepteerd.
 
-Zonlicht is een afzonderlijke technische proef met een rendereronafhankelijke klok,
-een lineair richtingslicht en een dagkleur voor zowel hemel als atmosferische menging.
-Start met dotnet run -c Release -- --sun-demo hut --hour 8 --ao on (of alpine).
-Twee gecachte D32-kaarten van 512² over 128 voxels gebruiken 2 MiB. Met H vergelijk
-je de directe zon met en zonder occlusie. P pauzeert de klok. B bedient het luik van 3 × 3 voxels. V wisselt tussen de
-buiten- en binnencamera met zicht op het luik. De meetfixture houdt haar opening van één voxel. Gewone werelden gebruiken hun bestaande lichtprofiel.
-Het voorstel en de meetgegevens staan in docs/zonlichtproef.md en
-docs/benchmarks/2026-12-04-zonlicht/README.md. Beoordeel eerst de beeldkwaliteit
-en de kosten bij een bewegende zon. De globale ambientterm bereikt ook binnenruimten.
+Bjorn heeft de zonlichtproef van 87e9c24 technisch en handmatig geaccepteerd.
+Het interactieve luik is verbeterd in b242bba. De zelfstandige proef start met
+--sun-demo hut. B bedient daar het luik van 3 × 3 voxels en V wisselt tussen de
+twee cameraposities. De éénvoxelopening blijft de geometrische meetreferentie.
+
+Normale volumetrische werelden krijgen met --sun een sessiegebonden WorldTime.
+De update-lus levert verstreken seconden. SolarDay in de demolaag bepaalt
+richting, kleur, intensiteit, ambient en hemel. Y wisselt zonneschaduw, H
+puntlichtschaduw, P pauzeert, komma/punt verzetten de klok, U/I draaien de zon
+en −/= wijzigen het tempo. L toont de oorspronkelijke renderer. De klok en
+lampen worden bij openen opnieuw ingesteld. De bestaande v1/v2/v3-savecontracten
+beheren werelddata en edits. Gebruik --cascades 0 voor alleen richtingslicht.
+Het standaardprofiel gebruikt 2 × 512² over 128 voxels en 2 MiB atlasgeheugen.
+De globale ambientterm bereikt ook binnenruimten. De beelden, metingen en
+acceptatieroute staan in docs/benchmarks/2026-12-04-wereldzon/README.md.
 Volledige camera-relatieve terreinprojectie blijft een zelfstandige mijlpaal.
 
 Voxelith is een herbruikbare C#-engine voor procedurele, volledig bewerkbare

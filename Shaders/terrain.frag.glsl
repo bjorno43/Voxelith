@@ -226,7 +226,7 @@ void main() {
 #ifdef POINT_LIGHTS
     shaded = shaded * lightFrame.environment.x + albedo * directLight(faceNormal[direction]) + emissionTable.value[material].rgb;
 #endif
-#ifdef SUN_STUDY
+#ifdef DIRECTIONAL_SUN
     vec3 n = faceNormal[direction];
     float cosine = max(0.0, dot(n, sun.direction.xyz));
     if (cosine * sun.direction.w > 0.0)

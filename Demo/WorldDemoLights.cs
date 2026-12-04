@@ -15,12 +15,17 @@ internal sealed class WorldDemoLights
     internal PointLightFrame Frame { get; }
 
     internal WorldDemoLights(Vector3 firstTorch, bool enabled, int limit, VolumeLodStreamer? lod = null,
-        WorldBounds bounds = default, int size = PointShadowMaps.DefaultResolution, bool shadows = false, float ambient = .18f)
+        WorldBounds bounds = default, int size = PointShadowMaps.DefaultResolution, bool shadows = false, float ambient = .18f, WorldDaylight? daylight = null)
     {
-        Frame = new(lights) { Enabled = enabled, Limit = limit, Ambient = ambient, Stabilize = true,
+        Frame = new(lights) { Enabled = enabled || daylight != null,
+            Sun = daylight == null ? null : new SunShadowMaps(lod!, daylight.Cascades, daylight.Size, daylight.Distance), Limit = limit, Ambient = ambient, Stabilize = true,
             Shadows = lod == null ? null : new PointShadowMaps(lod, bounds, lights, size) { Enabled = shadows } };
-        Place(firstTorch);
-        SelectCaster(torches[0]);
+        daylight?.Update(Frame, 0);
+        if (enabled || daylight == null)
+        {
+            Place(firstTorch);
+            SelectCaster(torches[0]);
+        }
     }
 
     internal string ShadowStatus => Frame.Shadows switch

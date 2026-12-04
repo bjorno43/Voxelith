@@ -10,6 +10,7 @@ internal static class SunQuality
     internal static int Contracts()
     {
         CheckInteractiveShutter();
+        CheckWorldClockOptions();
         var clock = new WorldTime { Hours = -1, DaySeconds = 120, Rate = 2 };
         clock.Advance(5);
         if (clock.Hours != 1) throw new InvalidDataException("Day wrap failed.");
@@ -22,19 +23,19 @@ internal static class SunQuality
             Vector3.Distance(SolarDay.At(0).Sky, SolarDay.At(24).Sky) > .00001f)
             throw new InvalidDataException("Invalid day or night endpoints.");
         var p = new Cell(33554432, 8, -33554432);
-        var map = SunStudyFrame.Projection.Around(Vector3.UnitY, p, Vector3.Zero, 64, 512);
-        var next = SunStudyFrame.Projection.Around(Vector3.UnitY, p, new(.00001f, 0, 0), 64, 512);
+        var map = SunShadowMaps.Projection.Around(Vector3.UnitY, p, Vector3.Zero, 64, 512);
+        var next = SunShadowMaps.Projection.Around(Vector3.UnitY, p, new(.00001f, 0, 0), 64, 512);
         var a = map.At(p); var b = map.At(p + new Cell(1, 0, 0));
         if (map != next || Math.Abs((b.X.W - a.X.W) - a.X.X) > .0001f || !float.IsFinite(a.Z.W))
             throw new InvalidDataException("Signed split-origin or snapped transform changed.");
-        var cascade = new SunStudyFrame.Cascade(256);
-        var space = SunStudyFrame.Projection.Around(Vector3.UnitY, default, Vector3.Zero, 256, 512);
+        var cascade = new SunShadowMaps.Cascade(256);
+        var space = SunShadowMaps.Projection.Around(Vector3.UnitY, default, Vector3.Zero, 256, 512);
         var meshes = new List<VolumeMesh>();
         for (int y = 0; y < 8; y++)
             for (int z = -8; z <= 8; z++)
                 for (int x = -8; x <= 8; x++) meshes.Add(new(VolumeBrick.At(new(x, y, z), 0), meshes.Count + 1));
         cascade.Select(space, (1, 0), meshes);
-        if (cascade.Valid || cascade.Dirty || cascade.Casters.Count > SunStudyFrame.MaxCasters + 1)
+        if (cascade.Valid || cascade.Dirty || cascade.Casters.Count > SunShadowMaps.MaxCasters + 1)
             throw new InvalidDataException("A clipped caster list became sampleable.");
         meshes.RemoveRange(2, meshes.Count - 2);
         cascade.Select(space, (2, 0), meshes);
@@ -48,6 +49,21 @@ internal static class SunQuality
         if (!cascade.Dirty) throw new InvalidDataException("Stale solar mesh revision.");
         Console.WriteLine("Interactive hut shutter, world time, day/night endpoints and snapped signed light-space transforms passed.");
         return 0;
+    }
+
+    private static void CheckWorldClockOptions()
+    {
+        string[] options = ["--sun", "--hour", "-1", "--day-seconds", "60", "--time-rate", "2", "--time-paused",
+            "--cascades", "4", "--sun-size", "1024", "--sun-distance", "256", "--world", "example"];
+        var day = WorldDaylight.Parse(ref options)!;
+        if (options is not ["--world", "example"] || day.Clock.Hours != 23 || !day.Clock.Paused ||
+            day.Cascades != 4 || day.Size != 1024 || day.Distance != 256) throw new InvalidDataException("World daylight options lost.");
+        foreach (int hz in new[] { 30, 240 })
+        {
+            day.Clock.Hours = 23; day.Clock.Paused = false;
+            for (int i = 0; i < 10 * hz; i++) day.Clock.Advance(1.0 / hz);
+            if (Math.Abs(day.Clock.Hours - 7) > 1e-8) throw new InvalidDataException("Clock depends on update frequency.");
+        }
     }
 
     private static void CheckInteractiveShutter()
@@ -114,7 +130,7 @@ internal static class SunQuality
         return new { sky, far, daySky = daySky / (double)sky, nightSky = nightSky / (double)sky, dayFar = dayFar / (double)far, nightFar = nightFar / (double)far };
     }
 
-    internal static object Receivers(Terrain terrain, VolumeLodStreamer lod, Matrix4x4 vp, Vector3 eye, SunStudyFrame sun,
+    internal static object Receivers(Terrain terrain, VolumeLodStreamer lod, Matrix4x4 vp, Vector3 eye, SunShadowMaps sun,
         float[] depth, byte[] ambient, byte[] direct, byte[] actual, int w, int h, int stage, bool hut)
     {
         Matrix4x4.Invert(vp, out var inverse);

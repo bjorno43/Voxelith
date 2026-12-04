@@ -50,7 +50,17 @@ De camera kijkt bij de eerste start naar een rood blok in de scheidingsmuur. Er 
 
 Deze bediening geldt ook op Alpine en Vertical. `--point-shadows` start met één schaduwlamp, zes vlakken van 256 × 256 en verder het gewone lichtbudget. Met `--shadow-size 128` of `512` kies je de resolutie per vlak. De titel meldt onvolledige schaduwdekking tijdens streaming. [Bouwtest, streaminggrens en kosten](docs/benchmarks/2026-12-04-interactieve-puntlichtschaduwen/README.md)
 
-### Zonlichtproef met dag-nachtcyclus
+### Zonlicht in een gewone wereld
+
+~~~powershell
+dotnet run -c Release -- --world saves/alpine-zon.json --generator alpine --sun --hour 8 --time-paused --day-seconds 120 --point-shadows --light-budget 32 --textures on --ao on --lod-horizontal 2048 --lod-vertical 512
+~~~
+
+De wereld opent om 08.00 uur. Druk **Y** om de zonneschaduw op dezelfde berghelling te vergelijken. Druk **P** om de dag te laten lopen. **Komma / punt** verzetten de klok een uur, **− / =** halveren of verdubbelen de tijdsfactor en **U / I** draaien de zon 15° rond de verticale as. **L** wisselt naar het oorspronkelijke terreinbeeld. **H** bedient de puntlichtschaduw afzonderlijk. Met **K** wijs je de bewegende cameralamp aan. De venstertitel toont tijd, tempo en zonneschaduwprofiel.
+
+Voor een bestaande save gebruik je `--world <bestand> --sun`. Voxelith leest de generator en het saveformaat uit dat bestand. De klok is sessiegebonden. Bij `--sun` is de standaard één dag per 120 echte seconden, met twee gecachte D32-kaarten van 512² over 128 voxels. `--hour` bepaalt de begintijd, `--day-seconds` accepteert 1–86.400 en `--time-rate` 0–64. `--cascades 0` kiest alleen direct zonlicht. Gebruik 1–4 voor schaduwen, `--sun-size 256|512|1024` en `--sun-distance 32..256` voor de kwaliteit. Bij nacht blijven puntlichten en materiaalgloed actief. De globale omgevingscomponent bereikt ook afgesloten kamers. [Meetverslag en beperkingen](docs/benchmarks/2026-12-04-wereldzon/README.md)
+
+### Afzonderlijke zonlichtproef met dag-nachtcyclus
 
 ```powershell
 dotnet run -c Release -- --sun-demo hut --hour 8 --day-seconds 120 --cascades 2 --sun-size 512 --sun-distance 128 --ao on

@@ -13,7 +13,7 @@ internal sealed class PointLightFrame(PointLights lights)
     private readonly HashSet<int> retained = new(MaxSelected);
     internal PointShadowMaps? Shadows { get; init; }
     internal TileLightGrid? Tiles { get; init; }
-    internal SunStudyFrame? SunStudy { get; init; }
+    internal SunShadowMaps? Sun { get; init; }
     internal Vector3 EyeFraction => eyeOffset;
     internal bool UseTiles { get; set; }
     internal void BuildTiles() => Tiles!.Build(lights);

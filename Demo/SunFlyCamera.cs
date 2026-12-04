@@ -15,7 +15,7 @@ internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction, Terrain? hut)
     private float yaw = MathF.Atan2(direction.X, -direction.Z), pitch = MathF.Asin(direction.Y);
     private int lastTitle = -1;
 
-    internal void Bind(IWindow window, IInputContext input, WorldTime clock, SunStudyFrame sun, PointLightFrame frame,
+    internal void Bind(IWindow window, IInputContext input, WorldTime clock, SunShadowMaps sun, PointLightFrame frame,
         Terrain terrain, Action<Cell, uint> edit)
     {
         var keyboard = input.Keyboards[0];

@@ -20,7 +20,7 @@ internal sealed unsafe partial class VulkanRenderer
     internal double LastSunGpuMs, SunPrepareMs, SunRecordMs;
     internal int SunDraws, SunVertices;
 
-    private void PrepareSun(SunStudyFrame sun)
+    private void PrepareSun(SunShadowMaps sun)
     {
         long start = measure ? Stopwatch.GetTimestamp() : 0;
         var origin = lighting!.Origin;
@@ -44,7 +44,7 @@ internal sealed unsafe partial class VulkanRenderer
         SunPrepareMs = measure ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : 0;
     }
 
-    private void RecordSun(SunStudyFrame sun, bool timed)
+    private void RecordSun(SunShadowMaps sun, bool timed)
     {
         SunDraws = SunVertices = 0;
         SunRecordMs = 0;
@@ -106,12 +106,13 @@ internal sealed unsafe partial class VulkanRenderer
         SunRecordMs = timed ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : 0;
     }
 
-    private void DestroySunResources()
+    private void DestroySunAtlas()
     {
         if (sunSampler.Handle != 0) vk.DestroySampler(device, sunSampler, null);
         if (sunView.Handle != 0) vk.DestroyImageView(device, sunView, null);
         if (sunImage.Handle != 0) vk.DestroyImage(device, sunImage, null);
         if (sunMemory.Handle != 0) FreeMemory(sunMemory);
-        DestroyMappedBuffer(sunUniform);
+        sunSampler = default; sunView = default; sunImage = default; sunMemory = default;
+        SunAtlasBytes = 0;
     }
 }
