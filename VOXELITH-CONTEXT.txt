@@ -196,8 +196,8 @@ Zonlicht is een afzonderlijke technische proef met een rendereronafhankelijke kl
 een lineair richtingslicht en een dagkleur voor zowel hemel als atmosferische menging.
 Start met dotnet run -c Release -- --sun-demo hut --hour 8 --ao on (of alpine).
 Twee gecachte D32-kaarten van 512² over 128 voxels gebruiken 2 MiB. Met H vergelijk
-je de directe zon met en zonder occlusie. P pauzeert de klok. V en B demonstreren
-het bewerkbare raam in de hut. Gewone werelden gebruiken hun bestaande lichtprofiel.
+je de directe zon met en zonder occlusie. P pauzeert de klok. B bedient het luik van 3 × 3 voxels. V wisselt tussen de
+buiten- en binnencamera met zicht op het luik. De meetfixture houdt haar opening van één voxel. Gewone werelden gebruiken hun bestaande lichtprofiel.
 Het voorstel en de meetgegevens staan in docs/zonlichtproef.md en
 docs/benchmarks/2026-12-04-zonlicht/README.md. Beoordeel eerst de beeldkwaliteit
 en de kosten bij een bewegende zon. De globale ambientterm bereikt ook binnenruimten.

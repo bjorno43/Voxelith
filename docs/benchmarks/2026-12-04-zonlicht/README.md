@@ -78,6 +78,14 @@ Bij stilstand hergebruikte het tweekaartprofiel op beide scènes en resoluties 2
 
 In de laatste combinatie bedroegen zon- en lampdieptetijd 0,498 en 0,067 ms. Er waren 256 zonkaartupdates en 127 puntlichtupdates in 128 frames. Het hoogste frame-interval over de hele matrix was 9,88 ms tijdens de Alpine-combinatievlucht. De eerste vier fasen leverden bij licht- en tijdmutaties nul extra meshjobs, uploads, inhoudsrevisies en bezettingsrevisies op. Elke voxelbewerking in een tweekaartprofiel vernieuwde precies twee kaarten. De gemiddelde ultrawide tijd over plaatsen en verwijderen tot stabiele publicatie met actuele kaarten was zonder puntlichten 20,72 ms in de hut en 25,84 ms op Alpine. Met puntlichten was het 25,25 en 35,17 ms. Geen gemeten cascade overschreed het casterbudget. Het geforceerde overflowgeval zit in de CPU-smoketest.
 
+## Controle van de interactieve B-toets
+
+In de oorspronkelijke demo bediende B één voxel. Buiten veranderden slechts 199 van de 921.600 pixels zichtbaar bij het sluiten. De binnencamera keek naar de lichtvlek op de vloer, met het luik buiten beeld. De interactieve hut heeft nu een bedienbaar leisteenluik van 3 × 3 voxels in een stenen kozijn. Beide camerastandpunten kijken rechtstreeks naar het raam. De titel leest de stand uit de resident geladen voxels, ook na een handmatige bewerking.
+
+De toetsproef startte de echte hutdemo op 1280 × 720 met AO en de puntlamp aan. De klok stond gepauzeerd op 08.00 uur. We stuurden B naar het demovenster, namen hetzelfde beeld open en gesloten op, openden opnieuw en herhaalden dit na V. Bij een verschil van minstens acht kleurcodes in een RGB-kanaal veranderden na de correctie buiten 12.529 pixels en binnen 51.717. Beide heropende beelden waren byte voor byte gelijk aan hun beginbeeld. Een herhaald keydown-event tijdens één druk liet het luik gesloten. De Release-build, de luikregressie en Vulkan-synchronisatievalidatie slaagden. De technische raamproef gebruikt nog de oorspronkelijke opening van één voxel. Alle 26 referentiebeelden en de ontvangertellingen zijn gereproduceerd.
+
+![Interactieve hut met links het open raam en rechts het gesloten luik, boven van buiten en onder van binnen](bedienbaar-luik.png)
+
 ## Zelf proberen en reproduceren
 
 ~~~powershell
@@ -85,7 +93,7 @@ dotnet build -c Release
 dotnet run -c Release --no-build -- --sun-demo hut --hour 8 --day-seconds 120 --ao on
 ~~~
 
-P pauzeert de klok. V brengt de camera naar de vloerproef en B sluit of opent het oostelijke luik. H schakelt alleen de zonneschaduw om. Met L zie je het oorspronkelijke terreinbeeld. De blokhaken verzetten de klok, Z/X draaien de zon en −/= wijzigen het tempo. Vervang `hut` door `alpine` voor het berglandschap. De lokale schaduwprojectie is getest op gesplitste coördinaten rond ±2²⁵. De kleurpass heeft daar nog de bekende precisiegrens van de absolute float-terreinprojectie. [Volledige bediening](../../../README.md)
+P pauzeert de klok. B sluit of opent het raam recht onder het kruisvizier bij de start. V wisselt tussen de buiten- en binnencamera met zicht op het raam. H schakelt alleen de zonneschaduw om. Met L zie je het oorspronkelijke terreinbeeld. De blokhaken verzetten de klok, Z/X draaien de zon en −/= wijzigen het tempo. Vervang `hut` door `alpine` voor het berglandschap. De lokale schaduwprojectie is getest op gesplitste coördinaten rond ±2²⁵. De kleurpass heeft daar nog de bekende precisiegrens van de absolute float-terreinprojectie. [Volledige bediening](../../../README.md)
 
 ~~~powershell
 dotnet exec bin/Release/net10.0/Voxelith.dll --sun-smoke

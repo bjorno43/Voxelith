@@ -23,10 +23,43 @@ internal readonly record struct SolarDay(DirectionalLight Sun, float Ambient, Ve
     }
 }
 
-internal sealed class SolarHut(byte ember) : ISectionGenerator
+internal sealed class SolarHut(byte ember, bool interactiveWindow = false) : ISectionGenerator
 {
     public WorldBounds Bounds => new(-64, 64);
     internal static readonly Cell Shutter = new(7, 5, 0);
+    internal static readonly Vector3 PanelCenter = Shutter.Position + new Vector3(.5f, .5f, 1.5f);
+    internal static readonly Vector3 OutsideEye = new(23, 9, 6);
+    internal static readonly Vector3 InsideEye = new(-4, 4.8f, 4);
+
+    internal enum PanelState { Unloaded, Open, Partial, Closed }
+    // All nine cells share one section and are edited together within a single input event.
+    private static readonly Cell[] Panel = (from y in Enumerable.Range(-1, 3)
+                                           from z in Enumerable.Range(0, 3)
+                                           select Shutter + new Cell(0, y, z)).ToArray();
+
+    internal static PanelState ReadPanel(Terrain terrain)
+    {
+        int solid = 0;
+        foreach (var cell in Panel)
+        {
+            if (!terrain.TryGet(cell, out var material)) return PanelState.Unloaded;
+            if (material != 0) solid++;
+        }
+        return solid == 0 ? PanelState.Open : solid == Panel.Length ? PanelState.Closed : PanelState.Partial;
+    }
+
+    internal static void TogglePanel(Terrain terrain, Action<Cell, uint> edit)
+    {
+        var state = ReadPanel(terrain);
+        if (state == PanelState.Unloaded) return;
+        bool close = state != PanelState.Closed;
+        foreach (var cell in Panel)
+        {
+            if (close && terrain.Get(cell) != 0) continue;
+            edit(cell, close ? DemoMaterials.Slate : 0u);
+        }
+    }
+
     public byte Sample(Cell p)
     {
         if (!Bounds.Contains(p.Y)) return 0;
@@ -35,6 +68,12 @@ internal sealed class SolarHut(byte ember) : ISectionGenerator
         if (Math.Abs(p.X) <= 7 && Math.Abs(p.Z) <= 7 && p.Y <= 9)
         {
             if (p.Y == 9) return DemoMaterials.Slate;
+            if (interactiveWindow && p.X == Shutter.X)
+            {
+                int row = Math.Abs(p.Y - Shutter.Y), column = Math.Abs(p.Z - (Shutter.Z + 1));
+                if (row <= 1 && column <= 1) return 0;
+                if (row <= 2 && column <= 2) return DemoMaterials.Stone;
+            }
             if (p == Shutter) return 0;
             if (p.Z == -7 && p.X is >= -4 and < -2 && p.Y is 4 or 5) return DemoMaterials.Slate; // Closed shutters on the north wall.
             if (Math.Abs(p.X) == 7 || Math.Abs(p.Z) == 7) return DemoMaterials.Bark;

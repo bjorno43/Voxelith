@@ -17,7 +17,7 @@ internal static class SunExperiment
         if (SunStudyOptions.Parse(args) is not { } config) return Usage();
         var (play, hut, count, side, distance, width, height, quality, verify, combo, reference, output, clock) = config;
         var materials = LightGallery.Materials();
-        ISectionGenerator generator = hut ? new SolarHut(checked((byte)materials.HandleOf("demo:ember"))) :
+        ISectionGenerator generator = hut ? new SolarHut(checked((byte)materials.HandleOf("demo:ember")), interactiveWindow: play) :
             DemoWorlds.Generators.CreateSections(new(1337, DemoWorlds.Alpine, 1));
         var terrain = new Terrain(generator, retainUnloadedEdits: true, sessionMaterials: materials);
         var settings = new VolumeLodSettings(2048, 512, VolumeLodStreamer.JobLimit) { Ao = ao };
@@ -31,6 +31,7 @@ internal static class SunExperiment
         var frame = new PointLightFrame(registry) { SunStudy = reference ? null : sun, Shadows = pointMaps, Limit = 32 };
         var target = hut ? new Vector3(1, 4, 0) : new Vector3(28, ShadowScene.Top(generator, 28, 53) + 1, 53);
         var home = hut ? target + new Vector3(21, 14, 24) : new Vector3(42, 76, 79);
+        if (play && hut) home = SolarHut.OutsideEye;
         var edit = hut ? SolarHut.Shutter : new Cell((int)target.X, (int)target.Y, (int)target.Z);
         var primary = new PointLight(new(target.X + 1, target.Y + 2, target.Z + 2), new(1, .40f, .15f), 35, 30) { CastsShadow = true };
         int lamp = combo ? registry.Add(primary) : 0;
@@ -51,8 +52,8 @@ internal static class SunExperiment
         IInputContext? input = null;
         var pump = new StreamingPump();
         var eye = home;
-        var forward = Vector3.Normalize(target - eye);
-        var fly = new SunFlyCamera(eye, forward);
+        var forward = Vector3.Normalize((play && hut ? SolarHut.PanelCenter : target) - eye);
+        var fly = new SunFlyCamera(eye, forward, play && hut ? terrain : null);
         bool complete = false;
         var elapsedTime = Stopwatch.StartNew();
         void Edit(Cell p, uint handle)
@@ -75,7 +76,7 @@ internal static class SunExperiment
             renderer.TerrainArenaLimit = VolumeLodStreamer.ArenaBytesLimit;
             if (!play) return;
             input = window.CreateInput();
-            fly.Bind(window, input, clock, sun, frame, terrain, Edit, hut);
+            fly.Bind(window, input, clock, sun, frame, terrain, Edit);
         };
 
         const int Frames = 128, Phases = 5;

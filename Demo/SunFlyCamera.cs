@@ -6,7 +6,7 @@ using Voxelith.World;
 
 namespace Voxelith.Demo;
 
-internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction)
+internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction, Terrain? hut)
 {
     internal Vector3 Eye = eye, Forward = direction;
     private readonly Vector3 home = eye, initialDirection = direction;
@@ -16,9 +16,12 @@ internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction)
     private int lastTitle = -1;
 
     internal void Bind(IWindow window, IInputContext input, WorldTime clock, SunStudyFrame sun, PointLightFrame frame,
-        Terrain terrain, Action<Cell, uint> edit, bool hut)
+        Terrain terrain, Action<Cell, uint> edit)
     {
-        input.Keyboards[0].KeyDown += (_, key, _) =>
+        var keyboard = input.Keyboards[0];
+        bool shutterHeld = false;
+        keyboard.KeyUp += (_, key, _) => { if (key == Key.B) shutterHeld = false; };
+        keyboard.KeyDown += (_, key, _) =>
         {
             switch (key)
             {
@@ -32,13 +35,15 @@ internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction)
                 case Key.H: sun.Cast = !sun.Cast; break;
                 case Key.L: frame.Enabled = !frame.Enabled; break;
                 case Key.F: Follow = !Follow; break;
-                case Key.B when hut && terrain.TryGet(SolarHut.Shutter, out var shutter):
-                    edit(SolarHut.Shutter, shutter == 0 ? DemoMaterials.Bark : 0u);
+                case Key.B when hut != null && !shutterHeld:
+                    shutterHeld = true;
+                    SolarHut.TogglePanel(hut, edit);
+                    lastTitle = -1;
                     break;
-                case Key.V when hut:
+                case Key.V when hut != null:
                     bool enter = Eye.X > 7 || Eye.Z > 7 || Eye.Y > 9 || Eye.X < -7 || Eye.Z < -7;
-                    Eye = enter ? new(3.5f, 6.6f, 3.8f) : home;
-                    var aim = enter ? Vector3.Normalize(new Vector3(.35f, 2, -1.6f) - Eye) : initialDirection;
+                    Eye = enter ? SolarHut.InsideEye : home;
+                    var aim = enter ? Vector3.Normalize(SolarHut.PanelCenter - Eye) : initialDirection;
                     yaw = MathF.Atan2(aim.X, -aim.Z);
                     pitch = MathF.Asin(aim.Y);
                     break;
@@ -67,7 +72,14 @@ internal sealed class SunFlyCamera(Vector3 eye, Vector3 direction)
         if (lastTitle != (int)(seconds * 3))
         {
             lastTitle = (int)(seconds * 3);
-            window.Title = $"Voxelith | {clock.Hours:F2} h {(clock.Paused ? "pauze" : "")} {clock.Rate}× | P pauze, [ ] uur, Z/X zon, H schaduw, L referentie, F lamp, WASD + pijlen";
+            string panel = hut == null ? "" : SolarHut.ReadPanel(hut) switch
+            {
+                SolarHut.PanelState.Open => "B luik open",
+                SolarHut.PanelState.Closed => "B luik dicht",
+                SolarHut.PanelState.Partial => "B luik deels open",
+                _ => "luiksectie niet geladen"
+            } + " · V binnen/buiten | ";
+            window.Title = $"Voxelith | {clock.Hours:F2} h {(clock.Paused ? "pauze" : "")} {clock.Rate}× | {panel}P pauze, [ ] uur, Z/X zon, H schaduw, L referentie, F lamp, WASD + pijlen";
         }
     }
 }

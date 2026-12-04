@@ -9,6 +9,7 @@ internal static class SunQuality
 {
     internal static int Contracts()
     {
+        CheckInteractiveShutter();
         var clock = new WorldTime { Hours = -1, DaySeconds = 120, Rate = 2 };
         clock.Advance(5);
         if (clock.Hours != 1) throw new InvalidDataException("Day wrap failed.");
@@ -45,8 +46,43 @@ internal static class SunQuality
         meshes[0] = meshes[0] with { Id = 4000 };
         cascade.Select(space, (4, 0), meshes);
         if (!cascade.Dirty) throw new InvalidDataException("Stale solar mesh revision.");
-        Console.WriteLine("World time, day/night endpoints and snapped signed light-space transforms passed.");
+        Console.WriteLine("Interactive hut shutter, world time, day/night endpoints and snapped signed light-space transforms passed.");
         return 0;
+    }
+
+    private static void CheckInteractiveShutter()
+    {
+        var terrain = new Terrain(new SolarHut(8, interactiveWindow: true), retainUnloadedEdits: true);
+        void Edit(Cell p, uint material)
+        {
+            if (terrain.SetSection(p, material, stackalloc SectionCoord[4]) == 0)
+                throw new InvalidDataException("Shutter edit did not change a resident voxel.");
+        }
+        bool PanelHit(Vector3 eye)
+        {
+            var delta = SolarHut.PanelCenter - eye;
+            return terrain.Cast(eye, Vector3.Normalize(delta), delta.Length() + .6f, stopAtUnknown: true)?.Hit
+                == SolarHut.Shutter + new Cell(0, 0, 1);
+        }
+        SolarHut.TogglePanel(terrain, Edit);
+        if (SolarHut.ReadPanel(terrain) != SolarHut.PanelState.Unloaded || terrain.EditRevision != 0)
+            throw new InvalidDataException("Unloaded shutter accepted an edit.");
+        for (int x = -1; x <= 1; x++)
+        {
+            var section = new SectionCoord(x, 0, 0);
+            terrain.LoadSection(section, terrain.GenerateSection(section));
+        }
+        if (SolarHut.ReadPanel(terrain) != SolarHut.PanelState.Open || PanelHit(SolarHut.InsideEye) || PanelHit(SolarHut.OutsideEye))
+            throw new InvalidDataException("The generated shutter did not start open.");
+        Edit(SolarHut.Shutter, DemoMaterials.Snow);
+        if (SolarHut.ReadPanel(terrain) != SolarHut.PanelState.Partial) throw new InvalidDataException("Partial shutter not detected.");
+        SolarHut.TogglePanel(terrain, Edit);
+        if (terrain.EditRevision != 9 || terrain.Get(SolarHut.Shutter) != DemoMaterials.Snow ||
+            SolarHut.ReadPanel(terrain) != SolarHut.PanelState.Closed || !PanelHit(SolarHut.InsideEye) || !PanelHit(SolarHut.OutsideEye))
+            throw new InvalidDataException("Closed shutter did not cover both preset sightlines.");
+        SolarHut.TogglePanel(terrain, Edit);
+        if (terrain.EditRevision != 18 || SolarHut.ReadPanel(terrain) != SolarHut.PanelState.Open)
+            throw new InvalidDataException("Reopening did not clear the complete panel.");
     }
 
     internal static void CheckNight(Matrix4x4 view, byte[] night, byte[] withLamp, int width, int height)
