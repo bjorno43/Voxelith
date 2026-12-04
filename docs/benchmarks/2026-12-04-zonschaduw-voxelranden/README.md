@@ -1,6 +1,6 @@
 # Bewegende schaduwen aan voxelranden op Alpine
 
-Bjorn testte `1f43194` op Alpine. Het 2×2-PCF-profiel maakte de afzonderlijke sprongen kleiner. Rijen blokken lichtten bij bewegende zon nog steeds achtereenvolgens op, wat de indruk gaf van hittegolven. Daarmee is de handmatige acceptatie van dat profiel afgerond met een onvoldoende. De nieuwe opvraag heet `--sun-filter voxel` en is de standaard in een gewone wereld met `--sun`. Bjorns beoordeling van deze versie staat open.
+Bjorn testte `1f43194` op Alpine. Het 2×2-PCF-profiel maakte de afzonderlijke sprongen kleiner. Rijen blokken lichtten bij bewegende zon nog steeds achtereenvolgens op, wat de indruk gaf van hittegolven. Daarmee is de handmatige acceptatie van dat profiel afgerond met een onvoldoende. De nieuwe opvraag heet `--sun-filter voxel` en is de standaard in een gewone wereld met `--sun`. Op 4 december 2026 heeft Bjorn dit voxelprofiel in checkpoint `9a6752e` handmatig geaccepteerd op Alpine. Het golvende patroon over de blokken was verdwenen. Alleen aan de buitenrand van de grote schaduw die met de zon meebeweegt, zag hij nog een lichte trilling.
 
 [Vergelijkingsvideo op ware pixelschaal, links 1f43194 en rechts het voxelprofiel](alpine-vergelijking.mp4) · [Meetwaarden per beeldgebied](beeldvakken.csv) · [Eerdere PCF-proef](../2026-12-04-zonschaduwranden/README.md)
 
@@ -50,7 +50,7 @@ Bij de bewegende middagzon kost de correctie gemiddeld 0,639 ms GPU-tijd. De zon
 
 ## Regressies
 
-Release, AoPilot en QualityPilot bouwden zonder waarschuwingen. De achttien CPU-smoketests en de QualityPilot-volumetest slaagden. CPU- en GPU-culling leverden op Alpine en Vertical met de voxelopvraag dezelfde zeven controlebeelden per wereld. In de historische zonnedemo bleven de opnamen exact gelijk aan de gearchiveerde build, inclusief de vergelijking van 229.959 terreinpixels buiten het kruisvizier. Het gewone demovenster meldde het nieuwe standaardprofiel en reageerde op P, Y en H. De 56 Vulkan-validatielogs met geladen instance- en devicelaag bevatten geen validatiefouten, waarschuwingen of synchronisatiegevaren. De handmatige test op Bjorns eigen helling is de volgende visuele controle.
+Release, AoPilot en QualityPilot bouwden zonder waarschuwingen. De achttien CPU-smoketests en de QualityPilot-volumetest slaagden. CPU- en GPU-culling leverden op Alpine en Vertical met de voxelopvraag dezelfde zeven controlebeelden per wereld. In de historische zonnedemo bleven de opnamen exact gelijk aan de gearchiveerde build, inclusief de vergelijking van 229.959 terreinpixels buiten het kruisvizier. Het gewone demovenster meldde het nieuwe standaardprofiel en reageerde op P, Y en H. De 56 Vulkan-validatielogs met geladen instance- en devicelaag bevatten geen validatiefouten, waarschuwingen of synchronisatiegevaren.
 
 ## Opnieuw uitvoeren
 

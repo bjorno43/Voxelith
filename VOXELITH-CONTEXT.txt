@@ -213,8 +213,10 @@ Bjorn testte 1f43194 op Alpine. Het PCF2-profiel gaf nog zichtbare hittegolven.
 Het interactieve standaardprofiel heet nu --sun-filter voxel. Het controleert
 bij schaduwranden of de straal naar de zon door een gereconstrueerde voxel gaat.
 De atlas blijft 2 × 1024², 8 MiB en 128 voxels ver. Bij meer dan een voxel per
-schaduwtexel gebruikt die cascade PCF2. De handmatige acceptatie van het nieuwe
-profiel staat open. De twee vergelijkingsroutes en de bediening staan in
+schaduwtexel gebruikt die cascade PCF2. Bjorn heeft checkpoint 9a6752e op Alpine
+op 4 december 2026 handmatig geaccepteerd. Het golvende patroon is verdwenen.
+Alleen de buitenrand van de grote bewegende zonneschaduw trilt nog licht.
+De twee vergelijkingsroutes en de bediening staan in
 docs/benchmarks/2026-12-04-zonschaduw-voxelranden/README.md.
 De globale ambientterm bereikt ook binnenruimten. De beelden, metingen en
 acceptatieroute staan in docs/benchmarks/2026-12-04-wereldzon/README.md.
